@@ -1,0 +1,44 @@
+.btn-custom {
+    background-color: #135da3;
+    color: white;
+}
+
+    .btn-custom:hover {
+        background-color: #0e4f7c;
+        color: white;
+    }
+
+    .btn-custom:active {
+        background-color: #0a3e5b;
+        color: white;
+    }
+
+.custom-file-input {
+    display: none;
+}
+
+thead {
+    background-color: rgba(139, 167, 192);
+}
+
+tbody {
+    background-color: rgb(232, 237, 241);
+}
+
+.row-padding-top {
+    padding-top: 2em;
+}
+
+ticketStyle {
+    padding-left: 5px;
+    padding-right: 5px;
+}
+
+.min-margin {
+    margin: 0 !important;
+    padding: 0 !important;
+}
+.estatus-verde {
+    background-color: #d4edda !important; /* Verde claro */
+    color: #155724 !important; /* Verde oscuro para el texto */
+}

@@ -1,0 +1,36 @@
+﻿using DimiVoestalpine.Repositories;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Maui.Controls.Hosting;
+using Microsoft.Maui.Hosting;
+
+namespace DimiVoestalpine
+{
+    public static class MauiProgram
+    {
+        public static MauiApp CreateMauiApp()
+        {
+            var builder = MauiApp.CreateBuilder();
+            builder
+                .UseMauiApp<App>()
+                .ConfigureFonts(fonts =>
+                {
+                    fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
+                });
+            // Configura la conexión a SQL Server
+            string connectionString = "Data Source=EDUARDO;Initial Catalog=dimi_voestalpine;User ID=sa;Password=.sa;Encrypt=False;Trust Server Certificate=True";
+            //string connectionString = "Data Source=2394mxtpadbap;Initial Catalog=dimi_voestalpine;User ID=sa;Password=Bohler123;Encrypt=False;Trust Server Certificate=True";
+            builder.Services.AddSingleton(new FantasmaRepository(connectionString));
+            builder.Services.AddSingleton(new OrdenesRepository(connectionString));
+            builder.Services.AddSingleton(new TicketsRepository(connectionString));
+            builder.Services.AddMauiBlazorWebView();
+
+#if DEBUG
+    		builder.Services.AddBlazorWebViewDeveloperTools();
+    		builder.Logging.AddDebug();
+#endif
+
+            return builder.Build();
+        }
+    }
+}

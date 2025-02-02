@@ -1,0 +1,97 @@
+﻿@page "/catalogoIng"
+@using BlazorBootstrap
+@using DimiVoestalpine.Domain.Entities
+@using DimiVoestalpine.Repositories
+@inject CatalogoIngRepository catalogoIngRepository
+
+<div class="row">
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+            <div class="alert alert-danger alert-dismissible fade show">
+            @(new MarkupString(ErrorMessage.Replace("\n", "<br>")))
+            </div>
+    }
+
+    @if (!string.IsNullOrEmpty(SuccessMessage))
+    {
+            <div class="alert alert-success alert-dismissible fade show">
+            @(new MarkupString(SuccessMessage.Replace("\n", "<br>")))
+            </div>
+    }
+</div>
+<!-- Modal de confirmación -->
+<div class="row">
+    @if (ShowConfirmation)
+    {
+        <div class="modal" tabindex="-1" style="display:block; background-color: rgba(0, 0, 0, 0.5);">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Confirmación</h5>
+                        <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p>Una o varias órdenes de producción fueron cargadas previamente. ¿Deseas sobreescribirlas?</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancelar</button>
+                        <button type="button" class="btn btn-primary" @onclick="ConfirmOverwrite">Sobreescribir</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+<div class="row">
+    <div class="container mt-5">
+        <div class="row align-items-center">
+            <div class="col-4 text-left">
+                <label class="btn btn-custom">
+                    Selecciona un archivo
+                    <InputFile class="custom-file-input" OnChange="LoadTxtFilesAsync" title="Selecciona un TXT" />
+                </label>
+            </div>
+            <div class="col-4 text-center">
+            </div>
+            <div class="col-4 text-right">
+                <button class="btn btn-primary" @onclick="SaveCatalog" disabled="@DisableButton">Guardar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<br />
+<br />
+
+<div class="row">
+    <div class="col-12">
+        @if (Collection == null)
+        {
+                <p><em>Esperando a cargar el archivo de catalodo de ingenieria...</em></p>
+        }
+        else
+        {
+                <Grid TItem="CatalogoIngEntity"
+                      Class="table table-hover table-bordered table-striped"
+                      DataProvider="CatalogoIngDataProvider"
+                      AllowPaging="true"
+                      PageSize="10"
+                      Responsive="true">
+
+                    <GridColumns>
+                        <GridColumn TItem="CatalogoIngEntity" HeaderText="Item" PropertyName="Item">
+                        @context.ItemMaterial
+                        </GridColumn>
+                        <GridColumn TItem="CatalogoIngEntity" HeaderText="Seca" PropertyName="Seca" >
+                        @context.Seca
+                        </GridColumn>
+                        <GridColumn TItem="CatalogoIngEntity" HeaderText="Binder" PropertyName="Binder">
+                        @context.Binder
+                        </GridColumn>
+                    </GridColumns>
+
+                </Grid>
+        }
+
+    </div>
+</div>

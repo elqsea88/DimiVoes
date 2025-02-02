@@ -1,0 +1,114 @@
+﻿@page "/catalogo"
+@using BlazorBootstrap
+@using DimiVoestalpine.Domain.Entities
+@using DimiVoestalpine.Repositories
+@inject FantasmaRepository fantasmaRepository
+
+<div class="row">
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show">
+            @(new MarkupString(ErrorMessage.Replace("\n", "<br>")))
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(SuccessMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <strong>@SuccessMessage</strong>
+        </div>
+    }
+
+
+    @if (MaterialLoaded)
+    {
+        <div class="alert alert-warning alert-dismissible fade show" role="alert">
+            <strong>El archivo de ingenieria fue cargado previamente.</strong> si desear actualizar los datos, se borraran los datos actuales.
+        </div>
+    }
+</div>
+<div class="row">
+    @if (ShowWarning)
+    {
+        <div class="modal" tabindex="-1" style="display:block; background-color: rgba(0, 0, 0, 0.5);">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="alert alert-warning alert-dismissible fade show">
+                        <h5 class="modal-title">Advertencia</h5>
+                        <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p>¿Está seguro que desea guardar el catálogo? Se borrarán todos los datos existentes y no podrán recuperarse.</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancelar</button>
+                        <button type="button" class="btn btn-primary" @onclick="SaveCatalog">Guardar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<div class="row">
+    <div class="container mt-5">
+        <div class="row align-items-center">
+            <div class="col-4 text-left">
+                <label class="btn btn-custom">
+                    Selecciona un archivo
+                    <InputFile class="custom-file-input" OnChange="LoadTxtFilesAsync" title="Selecciona un TXT" />
+                </label>
+            </div>
+            <div class="col-4 text-center">
+            </div>
+            <div class="col-4 text-right">
+                <button class="btn btn-primary" @onclick="ConfirmSave" disabled="@DisableButton">Guardar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<br />
+<br />
+
+<div class="row">
+    <div class="col-12">
+        @if (Collection == null)
+        {
+            <p><em>Esperando a cargar archivo de ingenieria...</em></p>
+        }
+        else
+        {
+            <Grid TItem="Fantasma"
+                  Class="table table-hover table-bordered table-striped"
+                  DataProvider="FantasmasDataProvider"
+                  AllowPaging="true"
+                  PageSize="10"
+                  Responsive="true">
+
+                <GridColumns>
+                    <GridColumn TItem="Fantasma" HeaderText="L. Mat. Al" PropertyName="Lmatal" SortKeySelector="item => item.Lmatal">
+                        @context.Lmatal
+                    </GridColumn>
+                    <GridColumn TItem="Fantasma" HeaderText="Material" PropertyName="Material" SortKeySelector="item => item.Material">
+                        @context.Material
+                    </GridColumn>
+                    <GridColumn TItem="Fantasma" HeaderText="Descripcion" PropertyName="Descripcion" SortKeySelector="item => item.Descripcion">
+                        @context.Descripcion
+                    </GridColumn>
+                    <GridColumn TItem="Fantasma" HeaderText="Pos" PropertyName="Pos" SortKeySelector="item => item.Pos">
+                        @context.Pos
+                    </GridColumn>
+                    <GridColumn TItem="Fantasma" HeaderText="Componente" PropertyName="Componente" SortKeySelector="item => item.Componente">
+                        @context.Componente
+                    </GridColumn>
+                    <GridColumn TItem="Fantasma" HeaderText="Cantidad" PropertyName="Cantidad" SortKeySelector="item => item.Cantidad">
+                        @context.Cantidad
+                    </GridColumn>
+                </GridColumns>
+
+            </Grid>
+        }
+
+    </div>
+</div>

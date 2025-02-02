@@ -1,0 +1,142 @@
+﻿@page "/CargaOrdenes"
+@using BlazorBootstrap
+@using DimiVoestalpine.Domain.Entities
+@using DimiVoestalpine.Repositories
+@inject OrdenesRepository ordenesRepository
+@inject MatTubularesRepository tubularesRepository
+
+<div class="row">
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show">
+            @(new MarkupString(ErrorMessage.Replace("\n", "<br>")))
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(SuccessMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show">
+            @SuccessMessage
+            Puedes consultar las ordenes en la sección "Consultar ordenes".
+        </div>
+    }
+</div>
+<!-- Modal de Validacion -->
+<div class="row">
+    @if (ShowValidation)
+    {
+        <div class="modal" tabindex="-1" style="display:block; background-color: rgba(0, 0, 0, 0.5);">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Validación</h5>
+                        <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="alert alert-warning" role="alert"> @(new MarkupString(ValidationMessage.Replace("\n", "<br>"))) </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseModal">Ok</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+<!-- Modal de confirmación -->
+<div class="row">
+    @if (ShowConfirmation)
+    {
+        <div class="modal" tabindex="-1" style="display:block; background-color: rgba(0, 0, 0, 0.5);">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Confirmación</h5>
+                        <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p>Una o varias órdenes de producción fueron cargadas previamente. ¿Deseas sobreescribirlas?</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancelar</button>
+                        <button type="button" class="btn btn-primary" @onclick="ConfirmOverwrite">Sobreescribir</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+<div class="row">
+    <div class="container mt-5">
+        <div class="row align-items-center">
+            <div class="col-6 text-left">
+                <label class="btn btn-custom">
+                    Selecciona un archivo
+                    <InputFile class="custom-file-input" OnChange="LoadTxtFilesAsync" title="Selecciona un TXT" />
+                </label>
+            </div>
+            <div class="col-6 text-right">
+                <button class="btn btn-primary" @onclick="SaveOrder" disabled="@DisableButton">Guardar</button>
+            </div>
+        </div>
+    </div>
+</div>
+<br />
+<br />
+
+<div class="row">
+    <div class="col-12">
+        @if (Collection == null)
+        {
+            <p><em>Esperando carga de archivo...</em></p>
+        }
+        else
+        {
+            <Grid @ref="grid"
+                  TItem="OrdenProduccion"
+                  Class="table table-hover table-bordered table-striped mt-3"
+                  Data="Collection"
+                  AllowPaging="true"
+                  PageSize="15">
+                <GridColumns>
+                    <GridColumn TItem="OrdenProduccion" HeaderText="Item" PropertyName="Item" SortKeySelector="item => item.Item">
+                        @context.Item
+                    </GridColumn>
+                    <GridColumn TItem="OrdenProduccion" HeaderText="Less" PropertyName="Less" SortKeySelector="item => item.Less">
+                        @context.Less
+                    </GridColumn>
+                    <GridColumn TItem="OrdenProduccion" HeaderText="Descripcion" PropertyName="Descripcion" SortKeySelector="item => item.Descripcion">
+                        @context.Descripcion
+                    </GridColumn>
+                    <GridColumn TItem="OrdenProduccion" HeaderText="Kg Programados" PropertyName="KgProgramados" SortKeySelector="item => item.KgProgramados">
+                        @context.KgProgramados
+                    </GridColumn>
+                    <GridColumn TItem="OrdenProduccion" HeaderText="# Mezcla" PropertyName="NoMezcla" SortKeySelector="item => item.NoMezcla">
+                        <input type="number" class="form-control" @bind="@context.NoMezcla" @bind:event="oninput" />
+                    </GridColumn>
+                    <GridColumn TItem="OrdenProduccion" HeaderText="Orden" PropertyName="Orden" SortKeySelector="item => item.Orden">
+                        @context.Orden
+                    </GridColumn>
+                    <GridColumn TItem="OrdenProduccion" HeaderText="Lote" PropertyName="Lote" SortKeySelector="item => item.Lote">
+                        @context.Lote
+                    </GridColumn>
+                    <GridColumn TItem="OrdenProduccion" HeaderText="Diametro" PropertyName="Diametro" SortKeySelector="item => item.Diametro">
+                        <input type="number" class="form-control" step="0.1" @bind="@context.Diametro" @bind:event="oninput" />
+                    </GridColumn>
+                    <GridColumn TItem="OrdenProduccion" HeaderText="Seca" PropertyName="Seca" SortKeySelector="item => item.Seca">
+                        @context.Seca
+                    </GridColumn>
+                    <GridColumn TItem="OrdenProduccion" HeaderText="Binder" PropertyName="Binder" SortKeySelector="item => item.Binder">
+                        @context.Binder
+                    </GridColumn>
+                    <GridColumn TItem="OrdenProduccion" HeaderText="¿Es doble?" PropertyName="IsDouble" Filterable="false" Sortable="false">
+                        <ChildContent>
+                            <Switch @bind-Value="@context.IsDouble" />
+                        </ChildContent>
+                    </GridColumn>
+                </GridColumns>
+            </Grid>
+        }
+
+    </div>
+</div>

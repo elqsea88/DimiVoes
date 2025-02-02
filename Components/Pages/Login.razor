@@ -1,0 +1,81 @@
+﻿@page "/login"
+@using DimiVoestalpine.Components.Layout
+@using Microsoft.AspNetCore.Components
+@using BlazorBootstrap
+@using System.ComponentModel.DataAnnotations
+@using DimiVoestalpine.Domain.Entities
+
+@inject AuthenticationService AuthenticationService
+
+<style>
+    .valid.modified:not([type=checkbox]) {
+        outline: 1px solid #26b050;
+    }
+
+    .invalid {
+        outline: 1px solid red;
+    }
+
+    .validation-message {
+        color: red;
+    }
+
+    .bottom-left-image {
+        position: fixed;
+        bottom: 10px;
+        left: 10px;
+        width: 400px; /* Ajusta el tamaño de la imagen */
+        height: auto;
+        border-radius: 8px; /* Opcional para esquinas redondeadas */
+        z-index: 1000; /* Asegura que esté sobre otros elementos */
+    }
+</style>
+
+<EditForm EditContext="@editContext" OnValidSubmit="HandleOnValidSubmit" novalidate>
+    <DataAnnotationsValidator />
+    <div class="login-container" style="display: flex; justify-content: center; align-items: center; height: 100vh;">
+        <!-- Columna de la imagen -->
+        <div style="flex: 1; display: flex; justify-content: center; align-items: center; max-width: 40%;">
+            <img src="images.png" alt="Imagen de ejemplo" style="max-width: 80%; height: auto; border-radius: 8px;">
+        </div>
+
+        <!-- Columna del formulario -->
+        <div style="width: 100%; max-width: 400px; padding: 20px; border: 1px solid #ddd; border-radius: 8px; background-color: #f9f9f9;">
+            <h3 class="text-center">Iniciar sesión</h3>
+
+            <div class="mb-3">
+                <label for="username" class="form-label">Usuario</label>
+                <InputText id="username" class="form-control" @bind-Value="user.Username" />
+                <ValidationMessage For="@(() => user.Username)" />
+            </div>
+
+            <div class="mb-3">
+                <label for="password" class="form-label">Contraseña</label>
+                <InputText id="password" class="form-control" type="password" @bind-Value="user.Password" />
+                <ValidationMessage For="@(() => user.Password)" />
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger" role="alert">
+                    @errorMessage
+                </div>
+            }
+            @if (isLoading)
+            {
+                <div class="text-center">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Cargando...</span>
+                    </div>
+                    <p>Cargando...</p>
+                </div>
+            }
+            <div class="d-grid gap-2">
+                <button type="submit" class="btn btn-primary">Iniciar sesión</button>
+            </div>
+        </div>
+    </div>
+</EditForm>
+
+<!-- Imagen pequeña en la esquina inferior izquierda -->
+<img src="DIMI.Jpg" alt="Imagen inferior izquierda" class="bottom-left-image" />

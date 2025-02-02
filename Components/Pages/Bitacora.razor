@@ -1,0 +1,74 @@
+﻿@page "/Bitacora"
+@using BlazorBootstrap
+@using DimiVoestalpine.Domain.Entities
+@using DimiVoestalpine.Repositories
+@inject BitacoraRepository bitacoraRepository
+
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <InputText @bind-Value="searchTerm" placeholder="Buscar..." class="form-control" />
+    </div>
+    <div class="col-md-3 mb-3">
+        <InputDate @bind-Value="fechaFiltro" class="form-control" placeholder="Seleccionar Fecha" />
+    </div>
+    <div class="col-md-2 mb-3">
+        <button @onclick="Buscar" class="btn btn-outline-primary">Buscar</button>
+    </div>
+
+    <div class="col-12">
+        @if (FilteredCollection == null || !FilteredCollection.Any())
+        {
+            <p><em>Esperando a cargar archivo de ingeniería...</em></p>
+        }
+        else
+        {
+            <Grid TItem="ViewRegistros"
+                  Class="table table-hover table-bordered table-striped"
+                  Data="@FilteredCollection"
+                  AllowPaging="true"
+                  PageSize="10"
+                  Responsive="true">
+
+                <GridColumns>
+                    <GridColumn TItem="ViewRegistros" HeaderText="Orden">
+                        @context.Orden
+                    </GridColumn>
+                    <GridColumn TItem="ViewRegistros" HeaderText="Lote">
+                        @context.Lote
+                    </GridColumn>
+                    <GridColumn TItem="ViewRegistros" HeaderText="Material">
+                        @context.Material
+                    </GridColumn>
+                    <GridColumn TItem="ViewRegistros" HeaderText="NoTicket">
+                        @context.NoTicket
+                    </GridColumn>
+                    <GridColumn TItem="ViewRegistros" HeaderText="Pos">
+                        @context.Pos
+                    </GridColumn>
+                    <GridColumn TItem="ViewRegistros" HeaderText="Componente">
+                        @context.Componente
+                    </GridColumn>
+                    <GridColumn TItem="ViewRegistros" HeaderText="Cantidad">
+                        @context.Cantidad
+                    </GridColumn>
+                    <GridColumn TItem="ViewRegistros" HeaderText="Estatus">
+                        @context.Estatus
+                    </GridColumn>
+                    <GridColumn TItem="ViewRegistros" HeaderText="TipoMaterial">
+                        @context.TipoMaterial
+                    </GridColumn>
+                    <GridColumn TItem="ViewRegistros" HeaderText="FechaHora">
+                        @context.FechaHora
+                    </GridColumn>
+                    <GridColumn TItem="ViewRegistros" HeaderText="PesoReal">
+                        @context.PesoReal
+                    </GridColumn>
+                    <GridColumn TItem="ViewRegistros" HeaderText="IsDouble">
+                        @context.IsDouble
+                    </GridColumn>
+                </GridColumns>
+
+            </Grid>
+        }
+    </div>
+</div>
