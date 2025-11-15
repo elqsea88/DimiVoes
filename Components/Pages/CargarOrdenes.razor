@@ -55,7 +55,8 @@
                         <button type="button" class="btn-close" @onclick="CloseModal"></button>
                     </div>
                     <div class="modal-body">
-                        <p>Una o varias órdenes de producción fueron cargadas previamente. ¿Deseas sobreescribirlas?</p>
+                        <p>@(new MarkupString(ValidationMessage.Replace("\n", "<br>")))</p>
+                        <p>¿Deseas sobreescribirlas?</p>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancelar</button>
@@ -129,11 +130,11 @@
                     <GridColumn TItem="OrdenProduccion" HeaderText="Binder" PropertyName="Binder" SortKeySelector="item => item.Binder">
                         @context.Binder
                     </GridColumn>
-                    <GridColumn TItem="OrdenProduccion" HeaderText="¿Es doble?" PropertyName="IsDouble" Filterable="false" Sortable="false">
+                    @* <GridColumn TItem="OrdenProduccion" HeaderText="¿Es doble?" PropertyName="IsDouble" Filterable="false" Sortable="false">
                         <ChildContent>
                             <Switch @bind-Value="@context.IsDouble" />
                         </ChildContent>
-                    </GridColumn>
+                    </GridColumn> *@
                 </GridColumns>
             </Grid>
         }

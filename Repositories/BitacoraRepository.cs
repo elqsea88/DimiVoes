@@ -10,35 +10,39 @@ namespace DimiVoestalpine.Repositories
 {
     public class BitacoraRepository
     {
-        public string ConnectionString { get; set; } = string.Empty;
+        public string ConnectionString { get; set; }
 
         public BitacoraRepository(string connectionString)
         {
             ConnectionString = connectionString;
         }
 
+        // Método para obtener los registros de la bitácora
         public async Task<IEnumerable<ViewRegistros>> GetbitacoraAsync()
+        {
+            using var dbConn = new SqlConnection(ConnectionString);
+            await dbConn.OpenAsync();
+
+            var query = "SELECT * FROM TicketMaterialTrace ORDER BY FechaHora desc;";
+            var result = await dbConn.QueryAsync<ViewRegistros>(query);
+
+            return result ?? new List<ViewRegistros>();
+        }
+
+        // Método para verificar la conexión a la base de datos
+        public async Task<bool> CheckDatabaseConnectionAsync()
         {
             try
             {
-                Console.WriteLine($"Conectando a la base de datos con: {ConnectionString}");
-
-                using (var dbConn = new SqlConnection(ConnectionString))
-                {
-                    await dbConn.OpenAsync();
-
-                    var query = "SELECT  * FROM TicketMaterialTrace"; // Limitamos a 100 registros
-                    var result = await dbConn.QueryAsync<ViewRegistros>(query);
-
-                    Console.WriteLine($"Se obtuvieron {result.Count()} registros.");
-                    return result;
-                }
+                using var dbConn = new SqlConnection(ConnectionString);
+                await dbConn.OpenAsync(); // Intenta abrir la conexión
+                return true; // Conexión exitosa
             }
-            catch (Exception ex)
+            catch
             {
-                Console.WriteLine($"Error en GetbitacoraAsync: {ex.Message}");
-                throw;
+                return false; // Error en la conexión
             }
         }
+
     }
 }

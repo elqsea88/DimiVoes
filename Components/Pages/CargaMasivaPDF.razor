@@ -1,0 +1,91 @@
+﻿@page "/CargaMasivaPDF"
+@using DimiVoestalpine.Domain.Entities
+@using DimiVoestalpine.Repositories
+
+<h3>Carga masiva de PDF por Excel</h3>
+
+<div class="mb-3">
+    <p>
+        Selecciona un archivo de Excel (.xlsx / .xls) con las columnas:
+        <strong>FilePath</strong>, <strong>Código</strong>, <strong>Nombre de Archivo</strong>,
+        <strong>Descripción</strong>, <strong>Categoría</strong>, <strong>Línea</strong>.
+    </p>
+</div>
+
+<div class="card mb-3 border-info">
+    <div class="card-body">
+        <h5 class="card-title">Plantilla de Excel</h5>
+        <p class="card-text mb-2">
+            Puedes descargar una plantilla con los encabezados correctos y un ejemplo de fila de datos:
+        </p>
+        <a href="templates/CargaMasivaPDF_Template.csv" download="CargaMasivaPDF_Template.csv" class="btn btn-outline-info">
+            <i class="fas fa-file-excel me-1"></i> Descargar plantilla
+        </a>
+        <small class="text-muted d-block mt-2">
+            La plantilla es un archivo CSV compatible con Excel. Solo reemplaza o agrega filas respetando las columnas.
+        </small>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="mb-3">
+            <InputFile OnChange="OnExcelSelected" accept=".xlsx,.xls" />
+        </div>
+        <button class="btn btn-primary" @onclick="ProcesarExcel" disabled="@(excelFile is null || isProcessing)">
+            @if (isProcessing)
+            {
+                <span><i class="fas fa-spinner fa-spin me-1"></i>Procesando...</span>
+            }
+            else
+            {
+                <span><i class="fas fa-play me-1"></i>Procesar archivo</span>
+            }
+        </button>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(statusMessage))
+{
+    <div class="alert @(hasErrors ? "alert-danger" : "alert-success")" role="alert">
+        @statusMessage
+    </div>
+}
+
+@if (resultados.Any())
+{
+    <div class="card mt-3">
+        <div class="card-header">
+            Resultado de la carga (@resultados.Count fila(s))
+        </div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm table-bordered align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>#</th>
+                        <th>Código</th>
+                        <th>Nombre archivo</th>
+                        <th>Categoría</th>
+                        <th>Línea</th>
+                        <th>Estado</th>
+                        <th>Detalle</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in resultados)
+                    {
+                        <tr class="@(r.EsError ? "table-danger" : "table-success")">
+                            <td>@r.Fila</td>
+                            <td>@r.Codigo</td>
+                            <td>@r.NombreArchivo</td>
+                            <td>@r.Categoria</td>
+                            <td>@r.Linea</td>
+                            <td>@(r.EsError ? "Error" : r.Accion)</td>
+                            <td>@r.Mensaje</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

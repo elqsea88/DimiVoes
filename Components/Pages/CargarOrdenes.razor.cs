@@ -60,16 +60,24 @@ namespace DimiVoestalpine.Components.Pages
                         x.NoMezcla = resultado;
                     }
                 });
-                var validity = await ordenesRepository.ValidityOrdenesAsync(Collection);
-                if (validity)
+
+                var ordenesCargadas = await ordenesRepository.ValidityOrdenesAsync(Collection);
+                if (ordenesCargadas.Any())
                 {
                     // Mostrar mensaje de confirmación para sobreescribir
                     ShowConfirmation = true;
+                    ValidationMessage = "Las siguientes órdenes ya están cargadas:\n ! si sobreescriben afectara tambien la bitacora de eventos!\n" ;
+                   
+
+                    foreach (var orden in ordenesCargadas)
+                    {
+                        ValidationMessage += $"Orden: {orden.Orden}, Lote: {orden.Lote} , Fecha de carga: {orden.Fecha_Registro}\n";
+                    }
                     return;
                 }
                 else
                 {
-                    await SaveOrdenesAsync();
+                    await SaveOrdenesAsync();  // Guardar en la tabla principal
                 }
             }
             catch (Exception ex)
@@ -78,7 +86,19 @@ namespace DimiVoestalpine.Components.Pages
                 await MostrarMensajeError($"Órdenes no guardadas. \n {ex.Message}");
             }
         }
+        private async Task SaveOrdenesHistorialAsync()
+        {
+            try
+            {
+                await ordenesRepository.SaveOrdenesHistorialAsync(Collection);
+            }
+            catch (Exception ex)
+            {
+                await MostrarMensajeError($"Error al guardar en la tabla secundaria: {ex.Message}");
 
+
+            }
+        }
         public async Task LoadTxtFilesAsync(InputFileChangeEventArgs e)
         {
             try
@@ -320,6 +340,9 @@ namespace DimiVoestalpine.Components.Pages
                 await MostrarMensajeError($"Órdenes no guardadas. {ex.Message}");
             }
         }
+
+
+
         private async Task UpdateInsertOrdenesAsync()
         {
             try

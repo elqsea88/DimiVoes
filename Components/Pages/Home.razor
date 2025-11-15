@@ -1,5 +1,574 @@
 ﻿@page "/"
+@using BlazorBootstrap
+@using DimiVoestalpine.Domain.Entities
+@using DimiVoestalpine.Repositories
+@using System.Timers
+@inject BitacoraRepository BitacoraRepository
 
-<h1>Pagina inicial</h1>
+<!-- Logo en la parte superior derecha -->
+<div style="display: flex; justify-content: space-between; align-items: center;">
+    <h3>Dashboard</h3>
+    @* <img src="DIMI.png" alt="Logo" width="210" height="auto" /> *@
+</div>
+<br />
 
-Noticias:
+<!-- Indicador de conexión a la base de datos -->
+<div class="alert @ConnectionAlertClass" role="alert">
+    <div style="display: flex; align-items: center;">
+        <div class="connection-light @(ConnectionStatus == "Conectado" ? "connected" : "disconnected")"></div>
+        <strong style="margin-left: 10px;">Estado de la conexión: @ConnectionStatus</strong>
+    </div>
+</div>
+
+<!-- Tarjetas con colores -->
+<div class="row">
+    <div class="col-md-4">
+        <Card class="bg-primary text-white shadow rounded">
+            <CardBody>
+                <h5><i class="fas fa-ticket-alt"></i> Total Tickets</h5>
+                <h3>@TotalRegistros</h3>
+            </CardBody>
+        </Card>
+    </div>
+
+    <div class="col-md-4">
+        <Card class="bg-success text-white shadow rounded">
+            <CardBody>
+                <h5><i class="fas fa-check-circle"></i> Tickets Terminados</h5>
+                <h3>@TotalActivos</h3>
+            </CardBody>
+        </Card>
+    </div>
+
+    <div class="col-md-4">
+        <Card class="bg-warning text-white shadow rounded">
+            <CardBody>
+                <h5><i class="fas fa-chart-line"></i> Progreso%</h5>
+                <h3>@ProgresoActivos%</h3>
+                <div class="progress">
+                    <div class="progress-bar"
+                         role="progressbar"
+                         style="width: @(ProgresoActivos + "%");"
+                         aria-valuenow="@ProgresoActivos"
+                         aria-valuemin="0"
+                         aria-valuemax="100">
+                    </div>
+                </div>
+            </CardBody>
+        </Card>
+    </div>
+</div>
+<!-- Panel de tickets terminados (fecha actual) -->
+<div class="row mt-4">
+    <div class="col-md-12">
+        <h4>Tickets Terminados (@DateTime.Today.ToString("dd/MM/yyyy"))</h4>
+        <div class="card">
+            <div class="card-body">
+                @if (TicketsHoy == null || !TicketsHoy.Any())
+                {
+                    <p>No hay tickets terminados hoy.</p>
+                }
+                else
+                {
+                    <ul class="list-group">
+                        @foreach (var grupoOrden in TicketsHoy
+                       .GroupBy(t => t.Orden)
+                       .OrderBy(g => g.Key))
+                        {
+                            <li class="list-group-item">
+                                <div class="d-flex justify-content-between align-items-center"
+                                     onclick="toggleDetails('hoy-orden-@grupoOrden.Key')"
+                                     style="cursor: pointer;">
+                                    <strong>Orden:</strong> @grupoOrden.Key
+                                    <span id="arrow-hoy-orden-@grupoOrden.Key" class="arrow">▼</span>
+                                </div>
+
+                                <ul id="hoy-orden-@grupoOrden.Key" class="list-group mt-2" style="display: none;">
+                                    @foreach (var ticket in grupoOrden
+                                   .GroupBy(t => t.NoTicket)
+                                   .OrderBy(g =>
+                                   {
+                                       if (int.TryParse(g.Key, out int num))
+                                           return num;
+                                       return int.MaxValue;
+                                   }))
+                                    {
+                                        <li class="list-group-item">
+                                            <div class="d-flex justify-content-between align-items-center"
+                                                 onclick="toggleDetails('hoy-ticket-@grupoOrden.Key-@ticket.Key')"
+                                                 style="cursor: pointer;">
+                                                <strong>Ticket:</strong> @ticket.Key
+                                                <span id="arrow-hoy-ticket-@grupoOrden.Key-@ticket.Key" class="arrow">▼</span>
+                                            </div>
+
+                                            <ul id="hoy-ticket-@grupoOrden.Key-@ticket.Key" class="list-group mt-2" style="display: none;">
+                                                @foreach (var registro in ticket)
+                                                {
+                                                    <li class="list-group-item">
+                                                        <strong>Material:</strong> @registro.Material |
+                                                        <strong>Componente:</strong> @registro.Componente |
+                                                        <strong>Cantidad:</strong> @registro.Cantidad |
+                                                        <strong>Peso Neto:</strong> @Math.Round(registro.PesoReal ?? 0, 3) |
+                                                        <strong>Fecha y Hora:</strong> @registro.FechaHora?.ToString("dd/MM/yyyy HH:mm:ss")
+                                                    </li>
+                                                }
+                                            </ul>
+                                        </li>
+                                    }
+                                </ul>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Panel de todos los tickets terminados -->
+@* @if (showAllTickets)
+{
+    <div class="row mt-4">
+        <div class="col-md-12">
+            <h4>Todos los Tickets Terminados</h4>
+            <div class="card">
+                <div class="card-body">
+                    @if (CompletedTickets == null || !CompletedTickets.Any())
+                    {
+                        <p>No hay tickets terminados.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-group">
+                            @foreach (var grupoOrden in CompletedTickets
+                           .GroupBy(t => t.Orden)
+                           .OrderBy(g => g.Key))
+                            {
+                                <li class="list-group-item">
+                                    <div class="d-flex justify-content-between align-items-center"
+                                         onclick="toggleDetails('all-orden-@grupoOrden.Key')"
+                                         style="cursor: pointer;">
+                                        <strong>Orden:</strong> @grupoOrden.Key
+                                        <span id="arrow-all-orden-@grupoOrden.Key" class="arrow">▼</span>
+                                    </div>
+
+                                    <ul id="all-orden-@grupoOrden.Key" class="list-group mt-2" style="display: none;">
+                                        @foreach (var ticket in grupoOrden
+                                       .GroupBy(t => t.NoTicket)
+                                       .OrderBy(g =>
+                                       {
+                                           if (int.TryParse(g.Key, out int num))
+                                               return num;
+                                           return int.MaxValue;
+                                       }))
+                                        {
+                                            <li class="list-group-item">
+                                                <div class="d-flex justify-content-between align-items-center"
+                                                     onclick="toggleDetails('all-ticket-@grupoOrden.Key-@ticket.Key')"
+                                                     style="cursor: pointer;">
+                                                    <strong>Ticket:</strong> @ticket.Key
+                                                    <span id="arrow-all-ticket-@grupoOrden.Key-@ticket.Key" class="arrow">▼</span>
+                                                </div>
+
+                                                <ul id="all-ticket-@grupoOrden.Key-@ticket.Key" class="list-group mt-2" style="display: none;">
+                                                    @foreach (var registro in ticket)
+                                                    {
+                                                        <li class="list-group-item">
+                                                            <strong>Material:</strong> @registro.Material |
+                                                            <strong>Componente:</strong> @registro.Componente |
+                                                            <strong>Cantidad:</strong> @registro.Cantidad |
+                                                            <strong>Peso Neto:</strong> @Math.Round(registro.PesoReal ?? 0, 3) |
+                                                            <strong>Fecha y Hora:</strong> @registro.FechaHora?.ToString("dd/MM/yyyy HH:mm:ss")
+                                                        </li>
+                                                    }
+                                                </ul>
+                                            </li>
+                                        }
+                                    </ul>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+@* para normal con duplicados *@
+@* <!-- Panel de tickets terminados (fecha actual) -->
+<div class="row mt-4">
+    <div class="col-md-12">
+        <h4>Tickets Terminados (@DateTime.Today.ToString("dd/MM/yyyy"))</h4>
+        <div class="card">
+            <div class="card-body">
+                @if (TicketsHoy == null || !TicketsHoy.Any())
+                {
+                    <p>No hay tickets terminados hoy.</p>
+                }
+                else
+                {
+                    // Agrupar y ordenar los tickets numéricamente
+                    var ticketsAgrupados = TicketsHoy
+                    .GroupBy(t => t.Orden)
+                    .OrderBy(g => g.Key)
+                    .Select(g => new
+                    {
+                        Orden = g.Key,
+                        Tickets = g
+                    .GroupBy(t => t.NoTicket)
+                    .OrderBy(tg =>
+                    {
+                        if (int.TryParse(tg.Key, out int num))
+                            return num;
+                        return int.MaxValue;
+                    })
+                    });
+
+                    <ul class="list-group">
+                        @foreach (var grupoOrden in ticketsAgrupados)
+                        {
+                            <li class="list-group-item">
+                                <!-- Encabezado de la orden -->
+                                <div class="d-flex justify-content-between align-items-center"
+                                     onclick="toggleDetails('orden-@grupoOrden.Orden')"
+                                     style="cursor: pointer;">
+                                    <strong>Orden:</strong> @grupoOrden.Orden
+                                    <span id="arrow-orden-@grupoOrden.Orden" class="arrow">▼</span>
+                                </div>
+
+                                <!-- Detalles de la orden -->
+                                <ul id="orden-@grupoOrden.Orden" class="list-group mt-2" style="display: none;">
+                                    @foreach (var grupoTicket in grupoOrden.Tickets)
+                                    {
+                                        <li class="list-group-item">
+                                            <!-- Encabezado del ticket -->
+                                            <div class="d-flex justify-content-between align-items-center"
+                                                 onclick="toggleDetails('ticket-@grupoTicket.Key')"
+                                                 style="cursor: pointer;">
+                                                <strong>Ticket:</strong> @grupoTicket.Key
+                                                <span id="arrow-ticket-@grupoTicket.Key" class="arrow">▼</span>
+                                            </div>
+
+                                            <!-- Detalles del ticket ordenados por fecha descendente -->
+                                            <ul id="ticket-@grupoTicket.Key" class="list-group mt-2" style="display: none;">
+                                                @foreach (var ticket in grupoTicket.OrderByDescending(t => t.FechaHora))
+                                                {
+                                                    <li class="list-group-item">
+                                                        <strong>Material:</strong> @ticket.Material |
+                                                        <strong>Componente:</strong> @ticket.Componente |
+                                                        <strong>Cantidad:</strong> @ticket.Cantidad |
+                                                        <strong>Peso Neto:</strong> @Math.Round(ticket.PesoReal ?? 0, 3) |
+                                                        <strong>Fecha y Hora:</strong> @ticket.FechaHora?.ToString("dd/MM/yyyy HH:mm:ss")
+                                                    </li>
+                                                }
+                                            </ul>
+                                        </li>
+                                    }
+                                </ul>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+</div> *@ 
+
+
+
+<!-- Script para manejar el expandir/colapsar -->
+<script>
+    function toggleDetails(id) {
+        const detalles = document.getElementById(id);
+        const arrow = document.getElementById(`arrow-${id}`);
+
+        if (detalles.style.display === "none") {
+            detalles.style.display = "block";
+            arrow.textContent = "▲"; // Cambia la flecha a "arriba"
+        } else {
+            detalles.style.display = "none";
+            arrow.textContent = "▼"; // Cambia la flecha a "abajo"
+        }
+    }
+</script>
+
+<!-- Estilos para la flecha -->
+<style>
+    .arrow {
+        font-size: 14px;
+        transition: transform 0.2s;
+    }
+</style>
+<!-- Botón para mostrar/ocultar el panel de todos los tickets terminados -->
+<div class="row mt-4">
+    <div class="col-md-12">
+        <button class="btn btn-primary" @onclick="ToggleAllTickets">
+            @(showAllTickets ? "Ocultar Todos los Tickets" : "Ver Todos los Tickets")
+        </button>
+    </div>
+</div>
+
+@* <!-- Botón para mostrar/ocultar la tabla -->
+<div class="row mt-4">
+    <div class="col-md-12">
+        <button class="btn btn-primary" @onclick="ToggleTable">
+            @(showTable ? "Ocultar Tabla" : "Mostrar Tabla")
+        </button>
+    </div>
+</div> *@
+
+<!-- Panel de todos los tickets terminados (oculto por defecto) -->
+@if (showAllTickets)
+{
+        <div class="row mt-4">
+            <div class="col-md-12">
+                <h4>Todos los Tickets Terminados</h4>
+                <div class="card">
+                    <div class="card-body">
+                    @if (CompletedTickets == null || !CompletedTickets.Any())
+                    {
+                                <p>No hay tickets terminados.</p>
+                    }
+                    else
+                    {
+                        // Agrupar los tickets por la propiedad Orden
+                        var ticketsAgrupados = CompletedTickets.GroupBy(t => t.Orden);
+
+                                <ul class="list-group">
+                            @foreach (var grupo in ticketsAgrupados)
+                            {
+                                            <li class="list-group-item">
+                                                <!-- Encabezado de la orden con flecha -->
+                                                <div class="d-flex justify-content-between align-items-center" onclick="toggleDetails('orden-@grupo.Key')" style="cursor: pointer;">
+                                                    <strong>Orden:</strong> @grupo.Key
+                                                    <span id="arrow-orden-@grupo.Key" class="arrow">▼</span>
+                                                </div>
+
+                                                <!-- Detalles de la orden (inicialmente ocultos) -->
+                                                <ul id="orden-@grupo.Key" class="list-group mt-2" style="display: none;">
+                                        @foreach (var ticket in grupo)
+                                        {
+                                                            <li class="list-group-item">
+                                                                <strong>Ticket:</strong> @ticket.NoTicket |
+                                                                <strong>Material:</strong> @ticket.Material |
+                                                                <strong>Componente:</strong> @ticket.Componente |
+                                                                <strong>Cantidad:</strong> @ticket.Cantidad |
+                                                                <strong>Peso Neto:</strong> @Math.Round(ticket.PesoReal ?? 0, 3) |
+                                                                <strong>Fecha y Hora:</strong> @ticket.FechaHora?.ToString("dd/MM/yyyy HH:mm:ss")
+                                                            </li>
+                                        }
+                                                </ul>
+                                            </li>
+                            }
+                                </ul>
+                    }
+                    </div>
+                </div>
+            </div>
+        </div>
+}
+
+<!-- Script para manejar el expandir/colapsar -->
+<script>
+    function toggleDetails(id) {
+        const detalles = document.getElementById(id);
+        const arrow = document.getElementById(`arrow-${id}`);
+
+        if (detalles.style.display === "none") {
+            detalles.style.display = "block";
+            arrow.textContent = "▲"; // Cambia la flecha a "arriba"
+        } else {
+            detalles.style.display = "none";
+            arrow.textContent = "▼"; // Cambia la flecha a "abajo"
+        }
+    }
+</script>
+
+<!-- Estilos para la flecha -->
+<style>
+    .arrow {
+        font-size: 14px;
+        transition: transform 0.2s;
+    }
+</style>
+
+@* <!-- Tabla sin bordes (condicional) -->
+@if (showTable)
+{
+    <div class="row mt-4">
+        <div class="col-md-12">
+            <h4>Lista de Órdenes</h4>
+            @if (GroupedOrders == null || !GroupedOrders.Any())
+            {
+                <p>No hay datos disponibles.</p>
+            }
+            else
+            {
+                <table class="table table-hover table-striped table-borderless">
+                    <thead>
+                        <tr class="table-primary">
+                            <th>Orden</th>
+                            <th>Total Tickets</th>
+                            <th>Tickets Terminados</th>
+                            <th>Progreso %</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var grupo in GroupedOrders)
+                        {
+                            var totalRegistros = grupo.Count();
+                            var activos = grupo.Count(g => g.Estatus == 1);
+                            var progreso = totalRegistros > 0 ? (int)Math.Ceiling((activos * 100.0) / totalRegistros) : 0;
+
+                            <tr class="@GetRowClass(progreso)">
+                                <td>@grupo.Key</td>
+                                <td>@totalRegistros</td>
+                                <td>@activos</td>
+                                <td>
+                                    @progreso%
+                                    <div class="progress">
+                                        <div class="progress-bar"
+                                             role="progressbar"
+                                             style="width: @(progreso + "%");"
+                                             aria-valuenow="@progreso"
+                                             aria-valuemin="0"
+                                             aria-valuemax="100">
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+} *@
+
+
+
+@code {
+    private int TotalRegistros;
+    private int TotalActivos;
+    private int ProgresoActivos;
+    private IEnumerable<IGrouping<int?, ViewRegistros>> GroupedOrders;
+    private string ConnectionStatus = "Verificando...";
+    private string ConnectionAlertClass = "alert-warning";
+    private List<ViewRegistros> CompletedTickets = new List<ViewRegistros>();
+    private List<ViewRegistros> TicketsHoy = new List<ViewRegistros>();
+    private bool showTable = true;
+    private bool showAllTickets = false;
+
+    // Timer para actualizar los datos cada 2 segundos
+    private Timer dataRefreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CheckDatabaseConnectionAsync();
+        await LoadDataAsync();
+
+        // Configurar el temporizador para actualizar los datos cada 2 segundos
+        dataRefreshTimer = new Timer(2000); // 2000 milisegundos = 2 segundos
+        dataRefreshTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadDataAsync);
+        dataRefreshTimer.AutoReset = true;
+        dataRefreshTimer.Start();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        var data = await BitacoraRepository.GetbitacoraAsync();
+
+        if (data == null || !data.Any())
+        {
+            TotalRegistros = 0;
+            TotalActivos = 0;
+            ProgresoActivos = 0;
+            GroupedOrders = Enumerable.Empty<IGrouping<int?, ViewRegistros>>();
+            CompletedTickets.Clear();
+            TicketsHoy.Clear();
+        }
+        else
+        {
+            // Eliminar duplicados exactos (mismos valores en todos los campos)
+            var distinctTickets = data
+                .GroupBy(t => new
+                {
+                    t.Orden,
+                    t.NoTicket,
+                    t.Material,
+                    t.Componente,
+                    t.Cantidad,
+                    Peso = Math.Round(t.PesoReal ?? 0, 3),
+                    Fecha = t.FechaHora?.ToString("dd/MM/yyyy HH:mm:ss")
+                })
+                .Select(g => g.First()) // Tomar solo un registro de cada grupo de duplicados
+                .ToList();
+
+            TotalRegistros = distinctTickets.Count;
+            TotalActivos = distinctTickets.Count(d => d.Estatus == 1);
+            ProgresoActivos = TotalRegistros > 0 ? (int)Math.Ceiling((TotalActivos * 100.0) / TotalRegistros) : 0;
+
+            // Agrupar por Orden manteniendo el orden numérico de tickets
+            GroupedOrders = distinctTickets
+                .GroupBy(d => d.Orden)
+                .OrderBy(g => g.Key);
+
+            // Filtrar tickets terminados hoy
+            var hoy = DateTime.Today;
+            TicketsHoy = distinctTickets
+                .Where(d => d.Estatus == 1 && d.FechaHora?.Date == hoy)
+                .ToList();
+
+            // Todos los tickets terminados (sin duplicados)
+            CompletedTickets = distinctTickets
+                .Where(d => d.Estatus == 1)
+                .ToList();
+        }
+
+        await InvokeAsync(StateHasChanged);
+
+    }
+
+    private async Task CheckDatabaseConnectionAsync()
+    {
+        var isConnected = await BitacoraRepository.CheckDatabaseConnectionAsync();
+        if (isConnected)
+        {
+            ConnectionStatus = "Conectado";
+            ConnectionAlertClass = "alert-success";
+        }
+        else
+        {
+            ConnectionStatus = "Desconectado";
+            ConnectionAlertClass = "alert-danger";
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private string GetRowClass(int progreso)
+    {
+        if (progreso >= 75)
+            return "table-success";
+        else if (progreso >= 50)
+            return "table-warning";
+        else
+            return "table-danger";
+    }
+
+    private void ToggleTable()
+    {
+        showTable = !showTable;
+    }
+
+    private void ToggleAllTickets()
+    {
+        showAllTickets = !showAllTickets;
+    }
+
+    public void Dispose()
+    {
+        // Detener y liberar el temporizador cuando el componente se desmonte
+        dataRefreshTimer?.Stop();
+        dataRefreshTimer?.Dispose();
+    }
+}

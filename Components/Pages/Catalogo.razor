@@ -4,6 +4,58 @@
 @using DimiVoestalpine.Repositories
 @inject FantasmaRepository fantasmaRepository
 
+
+
+<!-- Modal para mostrar duplicados -->
+@if (ShowDuplicatesModal)
+{
+    <div class="modal fade show" tabindex="-1" style="display: block; background-color: rgba(0, 0, 0, 0.5);">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header bg-warning">
+                    <h5 class="modal-title">⚠️ Registros Duplicados Encontrados</h5>
+                    <button type="button" class="btn-close" @onclick="CloseDuplicatesModal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>@DuplicatesMessage</p>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered table-hover">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>L. Mat. Al</th>
+                                    <th>Material</th>
+                                    <th>Descripción</th>
+                                    <th>Pos</th>
+                                    <th>Componente</th>
+                                    <th>Cantidad</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var dup in DuplicateRecords)
+                                {
+                                    <tr>
+                                        <td>@dup.Lmatal</td>
+                                        <td>@dup.Material</td>
+                                        <td>@dup.Descripcion</td>
+                                        <td>@dup.Pos</td>
+                                        <td>@dup.Componente</td>
+                                        <td>@dup.Cantidad</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseDuplicatesModal">Cerrar</button>
+                    <button type="button" class="btn btn-primary" @onclick="ContinueSaving">Guardar de Todos Modos</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+<!-- Mensajes de estado (error, éxito, advertencia) -->
 <div class="row">
     @if (!string.IsNullOrEmpty(ErrorMessage))
     {
@@ -19,37 +71,37 @@
         </div>
     }
 
-
     @if (MaterialLoaded)
     {
         <div class="alert alert-warning alert-dismissible fade show" role="alert">
-            <strong>El archivo de ingenieria fue cargado previamente.</strong> si desear actualizar los datos, se borraran los datos actuales.
-        </div>
-    }
-</div>
-<div class="row">
-    @if (ShowWarning)
-    {
-        <div class="modal" tabindex="-1" style="display:block; background-color: rgba(0, 0, 0, 0.5);">
-            <div class="modal-dialog">
-                <div class="modal-content">
-                    <div class="alert alert-warning alert-dismissible fade show">
-                        <h5 class="modal-title">Advertencia</h5>
-                        <button type="button" class="btn-close" @onclick="CloseModal"></button>
-                    </div>
-                    <div class="modal-body">
-                        <p>¿Está seguro que desea guardar el catálogo? Se borrarán todos los datos existentes y no podrán recuperarse.</p>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancelar</button>
-                        <button type="button" class="btn btn-primary" @onclick="SaveCatalog">Guardar</button>
-                    </div>
-                </div>
-            </div>
+            <strong>El archivo de ingeniería fue cargado previamente.</strong> Si desea actualizar los datos, se borrarán los datos actuales.
         </div>
     }
 </div>
 
+<!-- Modal de confirmación -->
+@if (ShowWarning)
+{
+    <div class="modal" tabindex="-1" style="display:block; background-color: rgba(0, 0, 0, 0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="alert alert-warning alert-dismissible fade show">
+                    <h5 class="modal-title">Advertencia</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>¿Está seguro que desea guardar el catálogo? Se borrarán todos los datos existentes y no podrán recuperarse.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancelar</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveCatalog">Guardar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Barra de búsqueda -->
 <div class="row">
     <div class="container mt-5">
         <div class="row align-items-center">
@@ -60,6 +112,16 @@
                 </label>
             </div>
             <div class="col-4 text-center">
+                <div class="input-group">
+                    <input type="text" class="form-control" @bind="SearchTerm"
+                           placeholder="Buscar en todos los campos..." />
+                    <button class="btn btn-outline-secondary" @onclick="ApplySearch">
+                        <i class="bi bi-search"></i> Buscar
+                    </button>
+                    <button class="btn btn-outline-danger" @onclick="ClearSearch">
+                        <i class="bi bi-x-circle"></i> Limpiar
+                    </button>
+                </div>
             </div>
             <div class="col-4 text-right">
                 <button class="btn btn-primary" @onclick="ConfirmSave" disabled="@DisableButton">Guardar</button>
@@ -71,21 +133,21 @@
 <br />
 <br />
 
+<!-- Tabla de resultados -->
 <div class="row">
     <div class="col-12">
-        @if (Collection == null)
+        @if (FilteredData == null || !FilteredData.Any())
         {
-            <p><em>Esperando a cargar archivo de ingenieria...</em></p>
+            <p><em>No se encontraron resultados.</em></p>
         }
         else
         {
             <Grid TItem="Fantasma"
+                  Data="@FilteredData"
                   Class="table table-hover table-bordered table-striped"
-                  DataProvider="FantasmasDataProvider"
                   AllowPaging="true"
                   PageSize="10"
                   Responsive="true">
-
                 <GridColumns>
                     <GridColumn TItem="Fantasma" HeaderText="L. Mat. Al" PropertyName="Lmatal" SortKeySelector="item => item.Lmatal">
                         @context.Lmatal
@@ -93,7 +155,7 @@
                     <GridColumn TItem="Fantasma" HeaderText="Material" PropertyName="Material" SortKeySelector="item => item.Material">
                         @context.Material
                     </GridColumn>
-                    <GridColumn TItem="Fantasma" HeaderText="Descripcion" PropertyName="Descripcion" SortKeySelector="item => item.Descripcion">
+                    <GridColumn TItem="Fantasma" HeaderText="Descripción" PropertyName="Descripcion" SortKeySelector="item => item.Descripcion">
                         @context.Descripcion
                     </GridColumn>
                     <GridColumn TItem="Fantasma" HeaderText="Pos" PropertyName="Pos" SortKeySelector="item => item.Pos">
@@ -106,9 +168,7 @@
                         @context.Cantidad
                     </GridColumn>
                 </GridColumns>
-
             </Grid>
         }
-
     </div>
 </div>

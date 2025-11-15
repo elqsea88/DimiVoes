@@ -1,9 +1,11 @@
 ﻿using DimiVoestalpine.Components.Layout;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.Data.SqlClient;
 using Microsoft.Maui.Controls;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -12,6 +14,12 @@ namespace DimiVoestalpine.Components.Pages
 {
     public partial class Login
     {
+        public string ConnectionString { get; set; } = string.Empty;
+        private bool showPassword = false; // Variable para controlar la visibilidad de la contraseña
+
+
+
+
         private EditContext? editContext;
         private User user = new User();
         private string errorMessage { get; set; } = string.Empty;
@@ -22,29 +30,38 @@ namespace DimiVoestalpine.Components.Pages
             base.OnInitialized();
         }
 
+        // Método para alternar la visibilidad de la contraseña
+        private void TogglePasswordVisibility()
+        {
+            showPassword = !showPassword;
+            StateHasChanged(); // Forzar actualización de la UI
+        }
+ 
+
+
+        //produccion
         public async Task HandleOnValidSubmit()
         {
             isLoading = true;
+
+            //var claveencriptada = await GenerarClaveEncryp(user.Password);
+            //await MostrarMensaje(claveencriptada);
+            //quitar para iniciar sesion corerectamente
+            //return;
+
             try
             {
                 if (await AuthenticationService.VerifyLogin(user.Username, user.Password))
                 {
                     var result = await AuthenticationService.Login(user.Username);
-
-                    if (!result.Any())
-                    {
-                        await MostrarMensaje("El usuario no tiene permisos asignados, contacte al administrador.");
-                        return;
-                    }
-                    Console.WriteLine($"Usuario: {user.Username}, Contraseña: {user.Password}");
                     Application.Current.MainPage = new MainPage();
                 }
                 else
                 {
                     await MostrarMensaje("Usuario o contraseña incorrectos.");
+                    // NO reiniciamos el estado de showPassword para mantener la visibilidad
                     return;
                 }
-
             }
             catch (Exception ex)
             {
@@ -52,7 +69,6 @@ namespace DimiVoestalpine.Components.Pages
             }
             finally
             {
-                // Cuando el proceso termine (exitoso o fallido), dejamos de mostrar el "Cargando..."
                 isLoading = false;
             }
         }
@@ -61,38 +77,24 @@ namespace DimiVoestalpine.Components.Pages
 
 
 
-        //local
-        //public async Task HandleOnValidSubmit()
-        //{
-        //    isLoading = true;
-        //    try
-        //    {
-        //        string defaultUsername = "admin";
-        //        string defaultPassword = "123456";
 
-        //        if (user.Username == defaultUsername && user.Password == defaultPassword)
-        //        {
-        //            // Saltar validación de permisos para pruebas
-        //            Console.WriteLine($"Pruebas habilitadas: Usuario {user.Username} entró sin validación de permisos.");
+        private async Task<string> GenerarClaveEncryp(string enplano)
+        {
+            try
+            {
+                int saltos = 12;
 
-        //            // Simular login exitoso
-        //            Application.Current.MainPage = new MainPage();
-        //            return; // Salir de la función
-        //        }
-        //        else
-        //        {
-        //            await MostrarMensaje("Usuario o contraseña incorrectos.");
-        //        }
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        await MostrarMensaje("Hubo un error al intentar iniciar sesión. Inténtalo nuevamente.");
-        //    }
-        //    finally
-        //    {
-        //        isLoading = false;
-        //    }
-        //}
+                string claveencriptada = await Task.Run(() => BCrypt.Net.BCrypt.HashPassword(enplano, saltos));
+                return claveencriptada;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.ToString());
+                throw;
+            }
+        }
+
+
         private async Task MostrarMensaje(string mensaje)
         {
             errorMessage = mensaje;

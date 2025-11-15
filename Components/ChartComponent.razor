@@ -1,0 +1,65 @@
+﻿@using DimiVoestalpine.Domain.Entities
+@inject IJSRuntime JSRuntime
+
+<canvas id="ordersChart" width="400" height="200"></canvas>
+
+@code {
+    // Parámetro para recibir los datos de las órdenes terminadas
+    [Parameter]
+    public List<ViewRegistros> CompletedOrders { get; set; } = new List<ViewRegistros>();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (CompletedOrders.Any())
+        {
+            await RenderChart();
+        }
+    }
+
+    private async Task RenderChart()
+    {
+        // Agrupar las órdenes terminadas por fecha
+        var ordersByDate = CompletedOrders
+            .Where(o => o.Estatus == 1) // Filtrar solo las órdenes terminadas
+            .GroupBy(o => o.FechaHora?.Date) // Agrupar por fecha
+            .OrderBy(g => g.Key) // Ordenar por fecha
+            .Select(g => new
+            {
+                Date = g.Key?.ToString("dd/MM/yyyy"), // Formatear la fecha
+                Count = g.Count() // Contar las órdenes por fecha
+            })
+            .ToList();
+
+        var config = new
+        {
+            type = "bar", // Tipo de gráfico (puede ser "line", "bar", "pie", etc.)
+            data = new
+            {
+                labels = ordersByDate.Select(o => o.Date).ToArray(), // Fechas en el eje X
+                datasets = new[]
+                {
+                    new
+                    {
+                        label = "Órdenes Terminadas",
+                        data = ordersByDate.Select(o => o.Count).ToArray(), // Cantidad de órdenes en el eje Y
+                        backgroundColor = "rgba(75, 192, 192, 0.2)", // Color de fondo
+                        borderColor = "rgba(75, 192, 192, 1)", // Color del borde
+                        borderWidth = 1
+                    }
+                }
+            },
+            options = new
+            {
+                scales = new
+                {
+                    y = new
+                    {
+                        beginAtZero = true
+                    }
+                }
+            }
+        };
+
+        await JSRuntime.InvokeVoidAsync("renderChart", "ordersChart", config);
+    }
+}

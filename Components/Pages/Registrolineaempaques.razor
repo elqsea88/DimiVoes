@@ -1,0 +1,464 @@
+﻿@page "/Registrolineaempaques"
+@* @page "/RegistroBarras" *@
+@using ZXing
+@using DimiVoestalpine.Repositories
+
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+
+<style>
+    .registration-container {
+        /*  max-width: 800px; */
+        margin: 0 auto;
+        padding: 20px;
+    }
+
+    .split-container {
+        display: flex;
+        gap: 20px;
+        margin-top: 20px;
+    }
+
+    .form-column {
+        flex: 1;
+        padding: 20px;
+        background: #f8f9fa;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+
+    .files-column {
+        flex: 1;
+        padding: 20px;
+        background: #fff;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        max-height: 80vh;
+        overflow-y: auto;
+    }
+
+    .file-upload-container {
+        border: 2px dashed #dee2e6;
+        padding: 20px;
+        text-align: center;
+        margin-bottom: 20px;
+        border-radius: 8px;
+    }
+
+    .file-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 10px;
+        margin-bottom: 10px;
+        background: #f8f9fa;
+        border-radius: 4px;
+    }
+    /* ...otros estilos omitidos por brevedad... */
+</style>
+
+
+
+
+<div class="registration-container">
+    @* CUADRO DE ERROR - ARRIBA DEL COMPONENTE *@
+    @* @if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <strong>Error:</strong> @errorMessage
+        <button type="button" class="btn-close" @onclick="ClearError"></button>
+    </div>
+} *@
+
+    @* Resto de tu código... *@
+    <h2>Registro de Códigos de Barras</h2> <span>Linea de Empaques</span>
+
+    <div class="barcode-input-container">
+        <input type="text"
+               class="form-control"
+               @bind="currentBarcode"
+               placeholder="Código"
+               inputmode="numeric" />
+        <button class="btn btn-primary" @onclick="StartRegistration">
+            <i class="fas fa-barcode"></i> Registrar
+        </button>
+    </div>
+
+
+    @if (showRegistrationForm)
+    {
+        <div class="split-container">
+            <!-- Columna izquierda - Formulario -->
+            <div class="form-column">
+                <div class="barcode-display">
+                    <h4>Código a registrar: <strong>@currentBarcode</strong></h4>
+                </div>
+
+                @* <div class="form-group mt-2">
+                    <label>Descripción:</label>
+                    <textarea class="form-control" rows="3"
+                              @bind="newRegistration.Description"
+                              placeholder="Descripción del producto o documento"></textarea>
+                </div> *@
+
+                <div class="form-group mt-3">
+                    <label>Línea de producción:</label>
+                    <select class="form-control" @bind="newRegistration.Linea">
+                        <option value="">Seleccione una línea</option>
+                        <option value="1">Línea 1</option>
+                        <option value="2">Línea 2</option>
+                        @* <option value="Línea3">Línea 3</option> *@
+                    </select>
+                </div>
+
+                <!-- Selector de categoría -->
+                <div class="form-group mt-3">
+                    <label class="fw-bold">Seleccione categoría:</label>
+                    <select class="form-control" @bind="categoriaSeleccionada">
+                        <option value="">-- Seleccione --</option>
+                        @foreach (var cat in categorias)
+                        {
+                            <option value="@cat.Id">@cat.Nombre</option>
+                        }
+                    </select>
+                </div>
+
+                <!-- Área de carga -->
+                @if (categoriaSeleccionada != null)
+                {
+                    <div class="file-upload-container mt-3">
+                        <InputFile OnChange="@HandleFileUpload"
+                                   multiple
+                                   accept=".pdf,.png,.jpg,.jpeg,.gif,.doc,.docx,.xls,.xlsx"
+                                   maxAllowedSize="52_428_800" /> <!-- 50 MB -->
+                        <p class="text-muted mt-2">
+                            Arrastre archivos para @categorias.First(c => c.Id == categoriaSeleccionada).Nombre
+                        </p>
+                    </div>
+                }
+
+                <!-- Botones de acción -->
+                <div class="d-flex justify-content-end gap-2 mt-4">
+                    <button class="btn btn-secondary" @onclick="CancelRegistration">
+                        <i class="fas fa-times"></i> Cancelar
+                    </button>
+                    <button class="btn btn-primary"
+                            @onclick="CompleteRegistration"
+                            disabled="@(filesToUpload.Count == 0 || categoriaSeleccionada == null)">
+                        <i class="fas fa-save"></i> Guardar Registro
+                    </button>
+                </div>
+            </div>
+
+            <!-- Columna derecha - Vista previa -->
+            <div class="files-column">
+                @if (isUploading)
+                {
+                    <div class="alert alert-info">
+                        <i class="fas fa-spinner fa-spin"></i> @uploadStatus
+                    </div>
+                }
+                else if (!string.IsNullOrEmpty(uploadStatus))
+                {
+                    <div class="alert @(isError ? "alert-danger" : "alert-success")">
+                        @uploadStatus
+                    </div>
+                }
+
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="mb-0"><i class="fas fa-file-archive me-2"></i>Todos los archivos</h5>
+                    <div class="d-flex align-items-center">
+                        <span class="badge bg-primary me-2">Total: @filesToUpload.Count</span>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="ToggleCollapseAll">
+                            <i class="fas @(allExpanded ? "fa-minus" : "fa-plus")"></i>
+                            @(allExpanded ? "Contraer todo" : "Expandir todo")
+                        </button>
+                    </div>
+                </div>
+
+                @if (filesToUpload.Any())
+                {
+                    <div class="accordion" id="filesAccordion">
+                        @foreach (var categoriaGroup in filesToUpload.GroupBy(f => f.CategoriaId).OrderBy(g => categorias.First(c => c.Id == g.Key).Nombre))
+                        {
+                            var categoria = categorias.First(c => c.Id == categoriaGroup.Key);
+                            var collapseId = $"collapse-{categoria.Id}";
+
+                            <div class="accordion-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button @(allExpanded ? "" : "collapsed")"
+                                            type="button"
+                                            data-bs-toggle="collapse"
+                                            data-bs-target="#@collapseId"
+                                            aria-expanded="@allExpanded">
+                                        <div class="d-flex w-100 align-items-center">
+                                            <i class="fas fa-folder me-2" style="color: @GetCategoryColor(categoria.Id)"></i>
+                                            <span class="flex-grow-1">@categoria.Nombre</span>
+                                            <span class="badge bg-secondary">@categoriaGroup.Count() archivos</span>
+                                        </div>
+                                    </button>
+                                </h2>
+                                <div id="@collapseId"
+                                     class="accordion-collapse collapse @(allExpanded ? "show" : "")"
+                                     data-bs-parent="#filesAccordion">
+                                    <div class="accordion-body p-2">
+                                        <div class="file-list">
+                                            @foreach (var file in categoriaGroup.OrderBy(f => f.FileName))
+                                            {
+                                                <div class="file-item">
+                                                    <div class="file-icon">
+                                                        <i class="fas @GetFileIcon(file.FileName) me-2" style="color: @GetFileColor(file.FileName)"></i>
+                                                    </div>
+                                                    <div class="file-details flex-grow-1">
+                                                        <div class="file-name">@file.FileName</div>
+                                                        <div class="file-info">
+                                                            @((file.Size / 1024).ToString("0.##")) KB •
+                                                            <span class="badge bg-light text-dark">@file.ContentType</span>
+                                                        </div>
+                                                        <div class="file-description mt-2">
+                                                            <input type="text"
+                                                                   class="form-control form-control-sm"
+                                                                   @bind="file.Descripcion"
+                                                                   placeholder="Descripción del archivo" />
+                                                        </div>
+                                                    </div>
+                                                    <div class="file-actions">
+                                                        @* <button class="btn btn-sm btn-outline-primary me-1"
+                                                                @onclick="() => PreviewFile(file)"
+                                                                title="Vista previa">
+                                                            <i class="fas fa-eye"></i>
+                                                        </button> *@
+                                                        <button class="btn btn-sm btn-outline-danger"
+                                                                @onclick="() => RemoveFile(file)"
+                                                                title="Eliminar">
+                                                            <i class="fas fa-trash"></i>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="empty-state">
+                        <i class="fas fa-cloud-upload-alt fa-3x text-muted mb-3"></i>
+                        <h5 class="text-muted">No hay archivos cargados</h5>
+                        <p class="text-muted">Arrastra archivos o haz clic en el área de carga</p>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    @if (registeredBarcodes.Any())
+    {
+        <div class="registered-codes">
+            <h4>Códigos Registrados</h4>
+            <div class="list-group">
+                @foreach (var reg in registeredBarcodes.OrderByDescending(r => r.RegistrationDate))
+                {
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h5>@reg.Barcode</h5>
+                                <p class="mb-1">@reg.Description</p>
+                                <small class="text-muted">Registrado el: @reg.RegistrationDate.ToString("g")</small>
+                                <div><small><strong>Archivos:</strong> @reg.AssociatedFiles.Count</small></div>
+                            </div>
+                            <div>
+                                <button class="btn btn-sm btn-outline-primary" @onclick="() => ViewRegisteredBarcode(reg.Barcode)">
+                                    <i class="fas fa-eye"></i> Ver
+                                </button>
+                                <button class="btn btn-sm btn-outline-danger ml-2" @onclick="() => DeleteRegistration(reg)">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    <style>
+        #tabla-documentos {
+            width: 100% !important;
+            min-width: 100%;
+            table-layout: auto;
+        }
+    </style>
+
+    @if (documentosRegistrados.Any())
+    {
+        <h4>Documentos registrados</h4>
+
+        <!-- Selector de vista y botones de eliminación -->
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="btn-group" role="group">
+                <button class="btn @(!vistaAgrupada ? "btn-primary" : "btn-outline-primary")"
+                        @onclick="() => CambiarVista(false)">
+                    <i class="fas fa-list"></i> Vista completa
+                </button>
+                <button class="btn @(vistaAgrupada ? "btn-primary" : "btn-outline-primary")"
+                        @onclick="() => CambiarVista(true)">
+                    <i class="fas fa-layer-group"></i> Vista agrupada
+                </button>
+            </div>
+
+            @*  <div>
+                @foreach (var codigo in documentosRegistrados.Select(d => d.Codigo).Distinct())
+                {
+                    <button @onclick="() => EliminarTodoPorCodigo(codigo)"
+                            class="btn btn-sm btn-outline-danger ms-2">
+                        <i class="fas fa-trash-alt me-1"></i>
+                        Eliminar @documentosRegistrados.Count(d => d.Codigo == codigo) de @codigo
+                    </button>
+                }
+            </div> *@
+        </div>
+
+        @if (vistaAgrupada)
+        {
+            <!-- Vista agrupada con DataTables -->
+            <div class="table-responsive">
+                <table id="tabla-agrupada" class="table table-hover table-bordered" style="width:100%">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Código</th>
+                            <th>Descripción</th>
+                            <th>Documentos</th>
+                            <th>Línea</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var grupo in documentosRegistrados
+                                        .GroupBy(d => d.Codigo)
+                                        .OrderBy(g => g.Key))
+                        {
+                            <tr>
+                                <td>
+                                    @grupo.Key
+                                    @if (grupo.Any(d => d.EsNuevo))
+                                    {
+                                        <span class="badge bg-success ms-1">NUEVO</span>
+                                    }
+                                </td>
+                                <td>@grupo.First().Descripcion</td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        @foreach (var doc in grupo.OrderBy(d => d.CategoriaNombre))
+                                        {
+                                            <span class="badge bg-light text-dark border">
+                                                <i class="fas @GetFileIcon(doc.NombreArchivo) me-1"></i>
+                                                @doc.CategoriaNombre: @doc.NombreArchivo
+                                                @if (doc.EsNuevo)
+                                                {
+                                                    <span class="badge bg-success ms-1">NUEVO</span>
+                                                }
+                                            </span>
+                                        }
+                                    </div>
+                                </td>
+                                <td>@grupo.First().Linea</td>
+                                <td>
+                                    <button @onclick="() => ExpandirGrupo(grupo.Key)"
+                                            class="btn btn-sm btn-outline-primary me-1">
+                                        <i class="fas fa-expand"></i> Ver
+                                    </button>
+                                    <button @onclick="() => EliminarTodoPorCodigo(grupo.Key)"
+                                            class="btn btn-sm btn-outline-danger">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <!-- Vista detallada con DataTables - AQUÍ SE AGREGÓ EL NUEVO BOTÓN -->
+            <div class="table-responsive">
+                <table id="tabla-detallada" class="table table-hover table-bordered table-striped" style="width:100%">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Código</th>
+                            <th>Archivo</th>
+                            <th>Descripción</th>
+                            <th>Categoría</th>
+                            <th>Línea</th>
+                            <th>Fecha</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- En la tabla detallada -->
+                        @foreach (var doc in documentosRegistrados.OrderBy(d => d.Codigo))
+                        {
+                            <tr>
+                                <td>
+                                    @doc.Codigo
+                                    @if (doc.EsNuevo)
+                                    {
+                                        <span class="badge bg-success ms-1">NUEVO</span>
+                                    }
+                                </td>
+                                <td>
+                                    <i class="fas @GetFileIcon(doc.NombreArchivo) me-1"></i>
+                                    @doc.NombreArchivo
+                                </td>
+                                <td>@doc.Descripcion</td> <!-- Aquí se muestra la descripción original -->
+                                <td><span class="badge bg-info">@doc.CategoriaNombre</span></td>
+                                <td>@doc.Linea</td>
+                                <td>@doc.FechaCreacion.ToString("dd/MM/yyyy")</td>
+                                <td>
+                                    <div class="d-flex gap-2">
+                                        <!-- Botón Editar -->
+                                        <button @onclick="() => EditarRegistro(doc)"
+                                                class="btn btn-sm btn-primary"
+                                                title="Editar documento">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+
+                                        <!-- Botón Eliminar documento -->
+                                        <button @onclick="() => EliminarRegistro(doc)"
+                                                class="btn btn-sm btn-danger"
+                                                title="Eliminar documento">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+
+                                        <!-- NUEVO BOTÓN - Eliminar solo código -->
+                                        <button @onclick="() => EliminarSoloCodigo(doc.Codigo)"
+                                                class="btn btn-sm btn-warning"
+                                                title="Eliminar solo código (conservar archivos)">
+                                            <i class="fas fa-unlink"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+
+
+
+
+
+    <div class="mt-4 text-center">
+        @* <button class="btn btn-outline-secondary" href="Lineaempaques">
+            <i class="fas fa-arrow-left"></i> Volver al Escáner
+        </button> *@
+    </div>
+</div>

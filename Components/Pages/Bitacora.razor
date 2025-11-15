@@ -2,73 +2,422 @@
 @using BlazorBootstrap
 @using DimiVoestalpine.Domain.Entities
 @using DimiVoestalpine.Repositories
+@using System.Timers
+@using Microsoft.JSInterop <!-- Necesario para IJSRuntime -->
+@inject IJSRuntime JSRuntime
 @inject BitacoraRepository bitacoraRepository
-
-<div class="row">
-    <div class="col-md-6 mb-3">
-        <InputText @bind-Value="searchTerm" placeholder="Buscar..." class="form-control" />
+@inject BitacoraService BitacoraService
+<div class="row mb-3">
+    <div class="col-md-3">
+        <input type="text" class="form-control" placeholder="Buscar..."
+               @bind-value="searchQuery" @bind-value:event="oninput" />
     </div>
-    <div class="col-md-3 mb-3">
-        <InputDate @bind-Value="fechaFiltro" class="form-control" placeholder="Seleccionar Fecha" />
+    <div class="col-md-2">
+        <InputDate @bind-Value="filterDate" class="form-control" />
     </div>
-    <div class="col-md-2 mb-3">
-        <button @onclick="Buscar" class="btn btn-outline-primary">Buscar</button>
+    <div class="col-md-2">
+        <select class="form-control" @bind="selectedTurno">
+            <option value="">Todos los turnos</option>
+            <option value="1">Turno 1 (06:00 - 14:30)</option>
+            <option value="2">Turno 2 (14:30 - 22:15)</option>
+            <option value="3">Turno 3 (22:15 - 06:00)</option>
+        </select>
     </div>
-
-    <div class="col-12">
-        @if (FilteredCollection == null || !FilteredCollection.Any())
-        {
-            <p><em>Esperando a cargar archivo de ingeniería...</em></p>
-        }
-        else
-        {
-            <Grid TItem="ViewRegistros"
-                  Class="table table-hover table-bordered table-striped"
-                  Data="@FilteredCollection"
-                  AllowPaging="true"
-                  PageSize="10"
-                  Responsive="true">
-
-                <GridColumns>
-                    <GridColumn TItem="ViewRegistros" HeaderText="Orden">
-                        @context.Orden
-                    </GridColumn>
-                    <GridColumn TItem="ViewRegistros" HeaderText="Lote">
-                        @context.Lote
-                    </GridColumn>
-                    <GridColumn TItem="ViewRegistros" HeaderText="Material">
-                        @context.Material
-                    </GridColumn>
-                    <GridColumn TItem="ViewRegistros" HeaderText="NoTicket">
-                        @context.NoTicket
-                    </GridColumn>
-                    <GridColumn TItem="ViewRegistros" HeaderText="Pos">
-                        @context.Pos
-                    </GridColumn>
-                    <GridColumn TItem="ViewRegistros" HeaderText="Componente">
-                        @context.Componente
-                    </GridColumn>
-                    <GridColumn TItem="ViewRegistros" HeaderText="Cantidad">
-                        @context.Cantidad
-                    </GridColumn>
-                    <GridColumn TItem="ViewRegistros" HeaderText="Estatus">
-                        @context.Estatus
-                    </GridColumn>
-                    <GridColumn TItem="ViewRegistros" HeaderText="TipoMaterial">
-                        @context.TipoMaterial
-                    </GridColumn>
-                    <GridColumn TItem="ViewRegistros" HeaderText="FechaHora">
-                        @context.FechaHora
-                    </GridColumn>
-                    <GridColumn TItem="ViewRegistros" HeaderText="PesoReal">
-                        @context.PesoReal
-                    </GridColumn>
-                    <GridColumn TItem="ViewRegistros" HeaderText="IsDouble">
-                        @context.IsDouble
-                    </GridColumn>
-                </GridColumns>
-
-            </Grid>
-        }
+    <div class="col-md-2">
+        <button class="btn btn-primary" @onclick="ApplyFilters">
+            <i class="fas fa-search"></i> Buscar
+        </button>
+    </div>
+    <div class="col-md-2">
+        <button class="btn btn-success" @onclick="GenerarArchivoTxtManual">
+            <i class="fas fa-file-alt"></i> Generar TXT
+        </button>
     </div>
 </div>
+
+<div class="table-responsive">
+    <table class="table table-hover table-bordered table-striped table-sm">
+        <thead>
+            <tr>
+                <th>Orden</th>
+                <th>Material</th>
+                <th>NoTicket</th>
+                <th>NoTicket Máx.</th>
+                <th>Componentes Pesados</th>
+                <th>Progreso %</th>
+                <th>Detalles</th>
+            </tr>
+        </thead>
+        <tbody>
+
+            @foreach (var grupo in FilteredCollection.OrderBy(g => int.Parse(g.First().NoTicket)))
+            {
+                // Obtener todos los registros de la orden (sin filtrar por estado)
+                var todosLosRegistrosDeLaOrden = Collection.Where(r => r.Orden == grupo.Key).ToList();
+
+                // Calcular el número máximo de tickets (NoTicket Máx.)
+                var noTicketMax = todosLosRegistrosDeLaOrden
+                .Select(r => int.Parse(r.NoTicket))
+                .Max();
+
+                // Calcular el número total de tickets de la orden (incluyendo repetidos)
+                var totalTickets = todosLosRegistrosDeLaOrden.Count;
+
+                // Filtrar los registros que se mostrarán en la tabla (solo estado 1)
+                var registrosMostrados = todosLosRegistrosDeLaOrden.Where(g => g.Estatus == 1).ToList();
+
+                // Contar los tickets terminados (registros en estado 1)
+                var ticketsTerminados = registrosMostrados.Count;
+
+                // Calcular los tickets faltantes
+                var ticketsFaltantes = totalTickets - ticketsTerminados;
+
+                // Calcular el progreso
+                var progresoActivos = totalTickets > 0 ? (ticketsTerminados * 100) / totalTickets : 0;
+
+                <tr>
+                    <td>@grupo.Key</td>
+                    <td>@grupo.First().Material</td>
+                    <td>@grupo.First().NoTicket</td>
+                    <td>@noTicketMax</td> <!-- Mostrar el número máximo de tickets (NoTicket Máx.) -->
+                    <td>@ticketsTerminados / @totalTickets</td> <!-- Mostrar tickets terminados y total de tickets -->
+                    <td>
+                        <div class="progress">
+                            <div class="progress-bar @GetProgressColor((int)progresoActivos)" role="progressbar" style="width: @progresoActivos%" aria-valuenow="@progresoActivos" aria-valuemin="0" aria-valuemax="100"></div>
+                        </div>
+                    </td>
+                    <td>
+                        <button class="btn btn-info btn-sm" @onclick="() => ToggleExpand(grupo.Key)">
+                            @if (ExpandedGroups.ContainsKey(grupo.Key) && ExpandedGroups[grupo.Key])
+                            {
+                                <i class="fas fa-arrow-down">▼</i>
+                            }
+                            else
+                            {
+                                <i class="">▼</i>
+                            }
+                        </button>
+                    </td>
+                </tr>
+
+                @if (ExpandedGroups.ContainsKey(grupo.Key) && ExpandedGroups[grupo.Key])
+                {
+                    <tr>
+                        <td colspan="7">
+                            <!-- Colspan para que ocupe todas las columnas -->
+                            <table class="table table-bordered table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Componente</th>
+                                        @* <th>Componentes D.</th> *@
+                                        <th>Fecha/Hora</th>
+                                        <th>Peso Real</th>
+                                        <th>Estatus</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var ticketGroup in registrosMostrados.GroupBy(r => r.NoTicket).OrderBy(g => int.Parse(g.Key)))
+                                    {
+                                        // Calcular los duplicados por ticket
+                                        var duplicadosPorTicket = ticketGroup
+                                        .GroupBy(r => r.Componente)
+                                        .Where(g => g.Count() > 1)
+                                        .Sum(g => g.Count() - 1);
+
+                                        // Mostrar el ticket y los duplicados en una sola fila
+                                        <tr>
+                                            <td colspan="5"><strong>Ticket @ticketGroup.Key: @* T@(ticketGroup.Key): @duplicadosPorTicket *@</strong></td>
+                                        </tr>
+
+                                        // Mostrar los detalles de los componentes
+                                        @foreach (var detalle in ticketGroup)
+                                        {
+                                            <tr>
+                                                <td>@detalle.Componente</td>
+                                                <td></td> <!-- Dejar vacío para evitar repetición -->
+                                                <td>@detalle.FechaHora?.ToString("yyyy-MM-dd HH:mm")</td>
+                                                <td>@detalle.PesoReal</td>
+                                                <td>@(detalle.Estatus == 1 ? "✔" : detalle.Estatus.ToString())</td> <!-- Mostrar palomita si Estatus es 1 -->
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private Dictionary<int?, bool> ExpandedGroups = new();
+
+    private void ToggleExpand(int? orden)
+    {
+        if (orden.HasValue)
+        {
+            if (ExpandedGroups.ContainsKey(orden))
+            {
+                ExpandedGroups[orden] = !ExpandedGroups[orden];
+            }
+            else
+            {
+                ExpandedGroups[orden] = true;
+            }
+        }
+    }
+
+    private string GetDuplicadosPorTicket(string noTicket, List<ViewRegistros> registros)
+    {
+        var duplicados = registros
+            .Where(r => r.NoTicket == noTicket)
+            .GroupBy(r => r.Componente)
+            .Where(g => g.Count() > 1)
+            .Sum(g => g.Count() - 1);
+
+        return $"T{noTicket}: {duplicados}";
+    }
+}
+<style>
+    .duplicate-row {
+        background-color: #ffcccc; /* Color de fondo rojo claro para resaltar duplicados */
+    }</style>
+<div>
+  @*   <p>Actualizaciones realizadas: @updateCount</p> *@
+</div>
+
+
+@code {
+    protected override void OnInitialized()
+    {
+        // Iniciar el temporizador al inicializar el componente
+        BitacoraService.StartTurnoTimer();
+    }
+    private string selectedTurno = "";
+    private int TotalRegistros;
+    private int TotalActivos;
+    private int ProgresoActivos;
+    private IEnumerable<IGrouping<int?, ViewRegistros>> GroupedOrders;
+
+    private Timer dataRefreshTimer;
+
+    private async Task LoadDataAsync()
+    {
+        var data = await bitacoraRepository.GetbitacoraAsync();
+
+        if (data == null || !data.Any())
+        {
+            TotalRegistros = 0;
+            TotalActivos = 0;
+            ProgresoActivos = 0;
+            GroupedOrders = Enumerable.Empty<IGrouping<int?, ViewRegistros>>();
+            return;
+        }
+
+        TotalRegistros = data.Count();
+        TotalActivos = data.Count(d => d.Estatus == 1);
+        ProgresoActivos = TotalRegistros > 0 ? (TotalActivos * 100) / TotalRegistros : 0;
+
+        GroupedOrders = data.GroupBy(d => d.Orden);
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // Método para obtener el número máximo de ticket en un grupo
+    private string GetMaxTicketNumber(IGrouping<int?, ViewRegistros> grupo)
+    {
+        // Si NoTicket es un string que representa un número, conviértelo a int
+        var maxTicket = grupo.Max(g => int.Parse(g.NoTicket ?? "0"));
+
+        return maxTicket.ToString();
+    }
+
+    public string GetProgressColor(int progreso)
+    {
+        if (progreso >= 70)
+            return "bg-success";
+        else if (progreso >= 40)
+            return "bg-warning";
+        else
+            return "bg-danger";
+    }
+
+    public void Dispose()
+    {
+        dataRefreshTimer?.Stop();
+        dataRefreshTimer?.Dispose();
+
+        turnoTimer?.Stop();
+        turnoTimer?.Dispose();
+    }
+
+    // private async Task GenerarArchivoTxtAutomatico(string turno)
+    // {
+    //     var data = await bitacoraRepository.GetbitacoraAsync();
+
+    //     if (data == null || !data.Any())
+    //     {
+    //         return;
+    //     }
+
+    //     // Filtrar los registros por la fecha actual y por estado 1
+    //     var fechaActual = DateTime.Today;
+    //     var registrosFiltrados = data.Where(registro =>
+    //     {
+    //         var fechaRegistro = registro.FechaHora?.Date;
+    //         return fechaRegistro == fechaActual && registro.Estatus == 1; // Solo registros con Estatus == 1
+    //     }).ToList();
+
+    //     // Filtrar los registros por el turno que acaba de terminar
+    //     registrosFiltrados = registrosFiltrados.Where(registro =>
+    //     {
+    //         var horaRegistro = registro.FechaHora?.TimeOfDay;
+    //         if (!horaRegistro.HasValue) return false;
+
+    //         switch (turno)
+    //         {
+    //             case "1":
+    //                 return horaRegistro >= new TimeSpan(6, 0, 0) && horaRegistro <= new TimeSpan(14, 30, 0);
+    //             case "2":
+    //                 return horaRegistro >= new TimeSpan(14, 30, 0) && horaRegistro <= new TimeSpan(22, 15, 0);
+    //             case "3":
+    //                 // Para el Turno 3, considerar las horas desde las 22:15 hasta las 06:00 del día siguiente
+    //                 return horaRegistro >= new TimeSpan(22, 15, 0) || horaRegistro <= new TimeSpan(6, 0, 0);
+    //             default:
+    //                 return true;
+    //         }
+    //     }).ToList();
+
+    //     // Crear el contenido del archivo TXT
+    //     var contenidoTxt = new System.Text.StringBuilder();
+    //     contenidoTxt.AppendLine($"Turno: {GetTurnoDescription(turno)}");
+    //     contenidoTxt.AppendLine($"Fecha de generación: {DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss")}");
+    //     contenidoTxt.AppendLine();
+
+    //     foreach (var registro in registrosFiltrados)
+    //     {
+    //         var fecha = registro.FechaHora?.ToString("dd/MM/yyyy") ?? "";
+    //         var hora = registro.FechaHora?.ToString("HH:mm:ss") ?? "";
+
+    //         contenidoTxt.AppendLine(
+    //             fecha + ", " + // Fecha (dd/MM/yyyy)
+    //             hora + ", " + // Hora (HH:mm:ss)
+    //             (registro.Orden?.ToString() ?? "") + ", " + // Orden (int?)
+    //             (registro.Material ?? "") + ", " + ", " + // Tipo Material (string?)
+    //             (registro.Componente ?? "") + ", " + // Componente (string?)
+    //             (registro.PesoReal?.ToString("F2") + " Kgs") // Peso Neto (decimal?)
+    //         );
+    //     }
+
+    //     // Crear el nombre del archivo con la fecha y el turno
+    //     var fileName = $"Bitacora_{fechaActual.ToString("yyyyMMdd")}_{GetTurnoDescription(turno).Replace(" ", "_")}.txt";
+
+    //     // Descargar el archivo
+    //     var fileContent = System.Text.Encoding.UTF8.GetBytes(contenidoTxt.ToString());
+    //     await JSRuntime.InvokeVoidAsync("BlazorDownloadFile", fileName, "text/plain", fileContent);
+    // }
+    private async Task GenerarArchivoTxtAutomatico(string turno)
+    {
+        var data = await bitacoraRepository.GetbitacoraAsync();
+
+        if (data == null || !data.Any())
+        {
+            return;
+        }
+
+        // Filtrar los registros por la fecha actual y por estado 1
+        var fechaActual = DateTime.Today;
+        var registrosFiltrados = data.Where(registro =>
+        {
+            var fechaRegistro = registro.FechaHora?.Date;
+            return fechaRegistro == fechaActual && registro.Estatus == 1; // Solo registros con Estatus == 1
+        }).ToList();
+
+        // Filtrar los registros por el turno que acaba de terminar
+        registrosFiltrados = registrosFiltrados.Where(registro =>
+        {
+            var horaRegistro = registro.FechaHora?.TimeOfDay;
+            if (!horaRegistro.HasValue) return false;
+
+            switch (turno)
+            {
+                case "1":
+                    return horaRegistro >= new TimeSpan(6, 0, 0) && horaRegistro <= new TimeSpan(14, 30, 0);
+                case "2":
+                    return horaRegistro >= new TimeSpan(14, 30, 0) && horaRegistro <= new TimeSpan(22, 15, 0);
+                case "3":
+                    // Para el Turno 3, considerar las horas desde las 22:15 hasta las 06:00 del día siguiente
+                    return horaRegistro >= new TimeSpan(22, 15, 0) || horaRegistro <= new TimeSpan(6, 0, 0);
+                default:
+                    return true;
+            }
+        }).ToList();
+
+        // Crear el contenido del archivo TXT
+        var contenidoTxt = new System.Text.StringBuilder();
+        contenidoTxt.AppendLine($"Turno: {GetTurnoDescription(turno)}");
+        contenidoTxt.AppendLine($"Fecha de generación: {DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss")}");
+        contenidoTxt.AppendLine();
+
+        // Agrupar por Orden, NoTicket y Componente para eliminar duplicados
+        var registrosUnicos = registrosFiltrados
+            .GroupBy(r => new { r.Orden, r.NoTicket, r.Componente })
+            .Select(g => g.First())
+            .OrderBy(r => r.Orden)
+            .ThenBy(r => int.TryParse(r.NoTicket, out int num) ? num : 0)
+            .ThenBy(r => r.Componente);
+
+        foreach (var registro in registrosUnicos)
+        {
+            var fecha = registro.FechaHora?.ToString("dd/MM/yyyy") ?? "";
+            var hora = registro.FechaHora?.ToString("HH:mm:ss") ?? "";
+
+            contenidoTxt.AppendLine(
+                fecha + ", " + // Fecha (dd/MM/yyyy)
+                hora + ", " + // Hora (HH:mm:ss)
+                (registro.Orden?.ToString() ?? "") + ", " + // Orden (int?)
+                (registro.Material ?? "") + ", " + ", " + // Tipo Material (string?)
+                (registro.Componente ?? "") + ", " + // Componente (string?)
+                (registro.PesoReal?.ToString("F2") + " Kgs") // Peso Neto (decimal?)
+            );
+        }
+
+        // Crear el nombre del archivo con la fecha y el turno
+        var fileName = $"Bitacora_{fechaActual.ToString("yyyyMMdd")}_{GetTurnoDescription(turno).Replace(" ", "_")}.txt";
+
+        // Descargar el archivo
+        var fileContent = System.Text.Encoding.UTF8.GetBytes(contenidoTxt.ToString());
+        await JSRuntime.InvokeVoidAsync("BlazorDownloadFile", fileName, "text/plain", fileContent);
+    }
+    private string GetPreviousTurno()
+    {
+        var now = DateTime.Now.TimeOfDay;
+
+        if (now >= new TimeSpan(6, 0, 0) && now <= new TimeSpan(14, 30, 0))
+            return "1";
+        else if (now >= new TimeSpan(14, 30, 0) && now <= new TimeSpan(22, 15, 0))
+            return "2";
+        else
+            return "3";
+    }
+
+
+
+
+    private string GetTurnoDescription(string turno)
+    {
+        switch (turno)
+        {
+            case "1":
+                return "Turno 1 (06:00 - 14:30)";
+            case "2":
+                return "Turno 2 (14:30 - 22:15)";
+            case "3":
+                return "Turno 3 (22:15 - 06:00)";
+            default:
+                return "Todos los turnos";
+        }
+    }
+}

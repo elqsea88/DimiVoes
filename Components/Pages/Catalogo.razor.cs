@@ -1,207 +1,273 @@
 ﻿using BlazorBootstrap;
 using DimiVoestalpine.Domain.Entities;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
-using System.Transactions;
 
 namespace DimiVoestalpine.Components.Pages
 {
     public partial class Catalogo
     {
-        internal List<Fantasma> Collection { get; set; } = default!;
+        // Datos
+        private List<Fantasma> _allData = new();
+        public List<Fantasma> FilteredData { get; private set; } = new();
+
+        // Búsqueda
+        private string _searchTerm = string.Empty;
+        public string SearchTerm
+        {
+            get => _searchTerm;
+            set
+            {
+                _searchTerm = value;
+                InvokeAsync(StateHasChanged); // Actualiza UI al escribir
+            }
+        }
+
+        // Estado
         internal string ErrorMessage { get; set; } = string.Empty;
-        internal string ErrorDetails { get; set; } = string.Empty;
         internal string SuccessMessage { get; set; } = string.Empty;
         internal bool DisableButton { get; set; } = true;
         internal bool MaterialLoaded { get; set; }
-        private bool ShowWarning { get; set; } = false;
+        private bool ShowWarning { get; set; }
 
+        // Carga inicial
         protected override async Task OnInitializedAsync()
         {
             try
             {
-                var data = (await fantasmaRepository.GetFantasmasAsync()).ToList();
-                if (data != null && data.Count != 0)
-                {
-                    this.MaterialLoaded = true;
-                    Collection = data;
-                }
+                _allData = (await fantasmaRepository.GetFantasmasAsync()).ToList();
+                FilteredData = new List<Fantasma>(_allData);
+                MaterialLoaded = _allData.Any();
+                await InvokeAsync(StateHasChanged);
             }
             catch (Exception ex)
             {
-                await MostrarMensajeError($"Error al cargar catalogo. \n {ex.InnerException?.Message!}");
+                await MostrarMensajeError($"Error al cargar catálogo. \n{ex.InnerException?.Message}");
             }
         }
 
-        private async Task<GridDataProviderResult<Fantasma>> FantasmasDataProvider(GridDataProviderRequest<Fantasma> request)
+        // Búsqueda
+        private async Task ApplySearch()
         {
-            Collection ??= (await GetOrdenProductionsAsync()).ToList();
-            return await Task.FromResult(request.ApplyTo(Collection));
-        }
-
-        private async Task<IEnumerable<Fantasma>> GetOrdenProductionsAsync()
-        {
-            return await fantasmaRepository.GetFantasmasAsync();
-        }
-
-        public async Task SaveCatalog()
-        {
-            ShowWarning = false;
-            this.DisableButton = true;
             try
             {
-                var saved = await this.fantasmaRepository.SaveFantasmasAsync(Collection);
-                if (saved)
+                if (string.IsNullOrWhiteSpace(SearchTerm))
                 {
-                    await MostrarMensajeSuccess("Lista de ingenieria guardada.");
-                    this.MaterialLoaded = true;
+                    FilteredData = new List<Fantasma>(_allData);
                 }
+                else
+                {
+                    var term = SearchTerm.Trim();
+                    FilteredData = _allData
+                        .Where(item =>
+                            item.Lmatal.ToString().Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                            (item.Material?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                            (item.Descripcion?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                            (item.Pos?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                            (item.Componente?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                            item.Cantidad.ToString().Contains(term, StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+                }
+                await InvokeAsync(StateHasChanged);
             }
             catch (Exception ex)
             {
-                this.DisableButton = false;
-                await MostrarMensajeError($"Lista de ingenieria no guardada. \n {ex.InnerException?.Message!}");
+                await MostrarMensajeError($"Error al buscar: {ex.Message}");
             }
         }
-        private void CloseModal()
-        {
-            ShowWarning = false;
-            this.DisableButton = true;
 
-        }
-        public async Task ConfirmSave()
+        // Limpiar búsqueda
+        private async Task ClearSearch()
         {
-            ShowWarning = true;
+            SearchTerm = string.Empty;
+            FilteredData = new List<Fantasma>(_allData);
+            await InvokeAsync(StateHasChanged);
         }
+
+        private bool ShowDuplicatesModal { get; set; } = false;
+        private List<Fantasma> DuplicateRecords { get; set; } = new List<Fantasma>();
+        private string DuplicatesMessage { get; set; } = string.Empty;
+
+        // Cargar archivo TXT
         public async Task LoadTxtFilesAsync(InputFileChangeEventArgs e)
         {
             try
             {
                 var internalList = new List<Fantasma>();
+                DuplicateRecords = new List<Fantasma>();
                 DisableButton = false;
 
-                var file = e.File;
-
-                using (var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024)) // Limita a 5 MB
+                using (var stream = e.File.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024))
+                using (var reader = new StreamReader(stream))
                 {
-                    using (var reader = new StreamReader(stream))
+                    string line;
+                    while ((line = await reader.ReadLineAsync()) != null)
                     {
-                        while (true)
+                        string[] row = line.Split("|");
+                        if (row.Length >= 7 && int.TryParse(row[1], out _))
                         {
-                            var line = await reader.ReadLineAsync();
-                            if (line == null)
+                            var newItem = new Fantasma
                             {
-                                break;
+                                Lmatal = int.Parse(CleanRecordValue(row[1])),
+                                Material = CleanRecordValue(row[2]),
+                                Descripcion = CleanRecordValue(row[3]),
+                                Pos = CleanRecordValue(row[4]),
+                                Componente = CleanRecordValue(row[5]),
+                                Cantidad = decimal.Parse(CleanRecordValue(row[6]))
+                            };
+
+                            // Verificar duplicados COMPLETOS (todos los campos)
+                            if (internalList.Any(existing =>
+                                existing.Lmatal == newItem.Lmatal &&
+                                existing.Material == newItem.Material &&
+                                existing.Descripcion == newItem.Descripcion &&
+                                existing.Pos == newItem.Pos &&
+                                existing.Componente == newItem.Componente &&
+                                existing.Cantidad == newItem.Cantidad))
+                            {
+                                DuplicateRecords.Add(newItem);
                             }
                             else
                             {
-                                string[] row = null!;
-                                if (IsValidRow(line, ref row))
-                                {
-                                    internalList.Add(CreateRecord(row));
-                                }
+                                internalList.Add(newItem);
                             }
                         }
                     }
                 }
 
+                if (DuplicateRecords.Any())
+                {
+                    DuplicatesMessage = $"Se encontraron {DuplicateRecords.Count} registros idénticos en el archivo.";
+                    ShowDuplicatesModal = true;
+                }
+
                 if (internalList.Any())
                 {
-                    this.Collection = internalList;
+                    _allData = internalList;
+                    FilteredData = new List<Fantasma>(internalList);
+                    await InvokeAsync(StateHasChanged);
                 }
             }
             catch (Exception ex)
             {
-                await MostrarMensajeError($"Error al leer archivo de ingenieria. \n {ex.InnerException?.Message!}");
-                DisableButton = true;
+                await MostrarMensajeError($"Error al procesar archivo: {ex.Message}");
             }
         }
 
-        internal Fantasma CreateRecord(string[] record)
+        public async Task SaveCatalog()
         {
-            var orden = new Fantasma();
+            ShowWarning = false; // Cierra el modal de confirmación
+
+            // Última verificación antes de guardar
+            var finalCheck = _allData
+                .GroupBy(x => new { x.Lmatal, x.Material, x.Descripcion, x.Pos, x.Componente, x.Cantidad })
+                .Where(g => g.Count() > 1)
+                .SelectMany(g => g.ToList())
+                .ToList();
+
+            if (finalCheck.Any())
+            {
+                DuplicateRecords = finalCheck;
+                DuplicatesMessage = $"⚠️ Advertencia: {finalCheck.Count} registros duplicados encontrados. ¿Desea guardar de todos modos?";
+                ShowDuplicatesModal = true;
+                return;
+            }
+
+            await ExecuteSave();
+        }
+
+        private async Task ContinueSaving()
+        {
+            ShowDuplicatesModal = false;
+            ShowWarning = false; // Añade esta línea
+            await ExecuteSave();
+        }
+        private async Task ExecuteSave()
+        {
             try
             {
-                int.TryParse(CleanRecordValue(record[1]), out int itemValue);
-                orden.Lmatal = itemValue;
-                orden.Material = CleanRecordValue(record[2]);
-                orden.Descripcion = CleanRecordValue(record[3]);
-                orden.Pos = CleanRecordValue(record[4]);
-                orden.Componente = CleanRecordValue(record[5]);
-                string kgs = CleanRecordValue(record[6]);
-                orden.Cantidad = decimal.Parse(kgs);
-
-                return orden;
+                var saved = await fantasmaRepository.SaveFantasmasAsync(_allData);
+                if (saved) await MostrarMensajeSuccess("Datos guardados correctamente.");
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-
-                throw;
+                await MostrarMensajeError($"Error al guardar: {ex.Message}");
             }
         }
 
-        internal bool IsValidRow(string line, ref string[] row)
+        private void CloseDuplicatesModal()
         {
-            try
-            {
-                if (string.IsNullOrEmpty(line))
-                {
-                    return false;
-                }
-
-                row = line.Split("|");
-                if (row.Any())
-                {
-                    return int.TryParse(row[1], out int mat);
-                }
-
-                return false;
-            }
-            catch
-            {
-                return false;
-            }
+            ShowDuplicatesModal = false;
+            DuplicateRecords.Clear();
         }
 
-        internal string CleanRecordValue(string data)
+
+
+
+
+
+
+
+        // Guardar catálogo
+        //public async Task SaveCatalog()
+        //{
+        //    ShowWarning = false;
+        //    DisableButton = true;
+        //    try
+        //    {
+        //        var saved = await fantasmaRepository.SaveFantasmasAsync(_allData);
+        //        if (saved)
+        //        {
+        //            await MostrarMensajeSuccess("Lista de ingeniería guardada correctamente.");
+        //            MaterialLoaded = true;
+        //        }
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        DisableButton = false;
+        //        await MostrarMensajeError($"Error al guardar: {ex.Message}");
+        //    }
+        //}
+
+        // Métodos auxiliares
+        private string CleanRecordValue(string data)
         {
-            data = data.Replace(",", ".");
-            data = data.Trim();
-            return data;
+            return data?.Replace(",", ".").Trim() ?? string.Empty;
         }
 
         private async Task MostrarMensajeError(string mensaje)
         {
             ErrorMessage = mensaje;
             await InvokeAsync(StateHasChanged);
-
-            var timer = new System.Timers.Timer(12000);
-            timer.Elapsed += async (sender, e) =>
-            {
-                ErrorMessage = string.Empty;
-                await InvokeAsync(StateHasChanged);
-                timer.Dispose();
-            };
-            timer.Start();
+            await Task.Delay(12000);
+            ErrorMessage = string.Empty;
+            await InvokeAsync(StateHasChanged);
         }
+
         private async Task MostrarMensajeSuccess(string mensaje)
         {
             SuccessMessage = mensaje;
             await InvokeAsync(StateHasChanged);
+            await Task.Delay(12000);
+            SuccessMessage = string.Empty;
+            await InvokeAsync(StateHasChanged);
+        }
 
-            var timer = new System.Timers.Timer(12000);
-            timer.Elapsed += async (sender, e) =>
-            {
-                SuccessMessage = string.Empty;
-                await InvokeAsync(StateHasChanged);
-                timer.Dispose();
-            };
-            timer.Start();
+        // Modal de confirmación
+        public void ConfirmSave()
+        {
+            ShowWarning = true;
+        }
+
+        public void CloseModal()
+        {
+            ShowWarning = false;
+            DisableButton = true;
         }
     }
 }

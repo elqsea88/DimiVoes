@@ -21,6 +21,7 @@
     .fixed-width-op {
         width: 100px;
     }
+
     .fixed-width-opsap {
         width: 150px;
     }
@@ -72,33 +73,65 @@
         </div>
     }
 </div>
-
+<div class="row">
+    <div class="container mt-5">
+        <div class="row align-items-center">
+            <!-- Campo de búsqueda (solo visible en la vista general) -->
+            @if (!ShowIndividualTickets)
+            {
+                <div class="col-4 text-left">
+                    <div class="input-group mb-3">
+                        <input type="text" @bind-value="LoteOrOrdenToSearch" class="form-control"
+                               placeholder="Escribe número de lote o orden"
+                               aria-label="filtro por lote o orden"
+                               aria-describedby="basic-addon2">
+                        <div class="input-group-append">
+                            <button class="btn btn-outline-primary" type="button" @onclick="SearchByLoteOrOrdenAsync">Buscar</button>
+                        </div>
+                    </div>
+                </div>
+            }
+            <!-- Filtro de rango de fechas (solo visible en la vista general) -->
+            @if (!ShowIndividualTickets)
+            {
+                <div class="col-4 text-left">
+                    <div class="input-group mb-3">
+                        <input type="date" @bind-value="StartDate" class="form-control"
+                               aria-label="Fecha de inicio">
+                        <input type="date" @bind-value="EndDate" class="form-control"
+                               aria-label="Fecha de fin">
+                        <div class="input-group-append">
+                            <button class="btn btn-outline-primary" type="button" @onclick="SearchByDateRangeAsync">Buscar por fechas</button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
 <div class="row">
     <div class="container mt-5">
         <div class="row align-items-center">
             <div class="col-4 text-left">
                 <div class="input-group mb-3">
-                    <input type="text" @bind-value="LoteToSearch" class="form-control"
+                    @* <input type="text" @bind-value="LoteToSearch" class="form-control"
                            placeholder="Escribe número de lote"
                            aria-label="filtro por lote"
                            disabled="@DisableSearch"
                            aria-describedby="basic-addon2"
-                           pattern="^\d+$">
-                    <div class="input-group-append">
-                        <button class="btn btn-outline-primary" type="button" @onclick="GetTicketByLoteAsync">Vista previa</button>
-                    </div>
+                           pattern="^\d+$"> *@
+                    <button class="btn btn-outline-primary" type="button" @onclick="GetTicketByLoteAsync">Vista previa de tickets</button>
                 </div>
             </div>
-            <div class="col-4 text-center">
-            </div>
+
             <div class="col-4 text-right">
                 <table>
                     <tr>
                         <td>
-                            <input type="button" class="btn btn-primary" style="@(DisableButton ? "visibility: hidden;" : "visibility: visible;")" @onclick="Clean" value="Regresar" />
+                            <input type="button" class="btn btn-primary" style="@(ShowIndividualTickets ? "visibility: visible;" : "visibility: hidden;")" @onclick="Clean" value="Regresar" />
                         </td>
                         <td>
-                            <input type="button" class="btn btn-primary" style="@(DisableButton ? "visibility: hidden;" : "visibility: visible;")" @onclick="PrintTickets" value="Imprimir" />
+                            <input type="button" class="btn btn-primary" style="@(ShowIndividualTickets ? "visibility: visible;" : "visibility: hidden;")" @onclick="PrintTickets" value="Imprimir" />
                         </td>
                     </tr>
                 </table>
@@ -115,7 +148,7 @@
                     <DateInput TValue="DateOnly" @bind-Value="@date" Placeholder="Enter Date" />
                 </div>
                 <div class="col-4 text-left">
-                    <input type="button" class="btn btn-primary" @onclick="async () => await Search()" value="Buscar" />
+                    <input type="button" class="btn btn-primary" @onclick="async () => await Search()" value="Buscar fecha" />
                 </div>
                 @if (!HideGrid)
                 {
@@ -142,22 +175,21 @@
                         <div class="card-header">
                             <table style="width: 100%;">
                                 <tr>
-                                    
-                                    <td style="width: 50%; text-align: right;">Voestalpine</td>
-                                </tr>
-                                <tr>
                                     <td style="width: 50%;">OP: @item.value.Id</td>
-                                    <td style="width: 50%; text-align: right;">@FormattedDate()</td>
+
+                                    <td style="width: 70%; text-align: right;">@* Fecha de impresion: *@@FormattedDate()</td>
+
                                 </tr>
+                                @*  <p style="width: 50%;"> Fecha Registro @item.value.Fecha_Registro</p> *@
                                 <tr>
-                                    <td style="width: 50%;">Orden: @item.value.OpSap</td>
+                                    <td style="width: 50%;">OP SAP: @item.value.OpSap</td>
                                     <td style="width: 50%; text-align: right;"></td>
                                 </tr>
                             </table>
                         </div>
                         <div class="card-body text-dark">
-                            <p style="font-size: 18px; margin-bottom: 3px;">Lote: @item.value.OP</p>
-                            <p style="font-size: 18px; margin-bottom: 3px;">Item: @item.value.Item</p>
+                            <p style="font-size: 18px; margin-bottom: 3px;">Carga: @item.value.OP</p>
+                            <p style="font-size: 18px; margin-bottom: 3px;">SAP: @item.value.Item</p>
                             <p style="margin-bottom: 2px;">Tipo: @item.value.Descripcion</p>
 
                             <table style="width: 100%;">
@@ -174,39 +206,42 @@
                                     }
                                 </tr>
                             </table>
-                            <p>Mezcla(s): @(item.value.Mezclas < 10 ? "0" + item.value.Mezclas.ToString() : item.value.Mezclas.ToString()) de @item.value.MezclaTotal</p>
-
+                            <p>Mezcla(s): @item.value.Mezclas.ToString().PadLeft(3, '0') de @item.value.MezclaTotal</p>
                             <table style="width: 100%;">
                                 <tr>
                                     <td class="align-middle text-left" style="width: 65%;">Seca: @item.value.Seca</td>
-                                    <td class="align-middle text-right" style="width: 35%;"> Cantidad Minerales : @item.value.TotalSeca Kgs</td>
+                                    <td class="align-middle text-right" style="width: 35%;">R: @item.value.TotalSeca Kgs</td>
                                 </tr>
                                 <tr>
                                     <td class="align-middle text-left" style="width: 65%;">Binder: @item.value.Binder</td>
-                                    <td class="align-middle text-right" style="width: 35%;">Canitdad Binder: @item.value.TotalBinder Kgs</td>
+                                    <td class="align-middle text-right" style="width: 35%;">R: @item.value.TotalBinder Kgs</td>
                                 </tr>
                             </table>
-
-                            <div class="row mt-1">
-                                <!-- Primer código de barras -->
-                                <img src="data:image/png;base64, @item.value.BarCodeImage" alt="BarCode"
-                                     style="max-height: 100px; max-width: 400px; margin: 5px auto; display: block;" />
-                            </div>
-                            <div class="row mt-1">
-                                <!-- Segundo código de barras (Binder) -->
-                                <img src="data:image/png;base64, @item.value.BarCodeBinderImage" alt="BarCodeBinder"
-                                     style="max-height: 100px; max-width: 400px; margin: 5px auto; display: block;" />
+                            @* <div class="row mt-1">
+                                @if (!string.IsNullOrEmpty(item.value.BarCodeImage))
+                                {
+                                    <img src="data:image/png;base64,@item.value.BarCodeImage" 
+                                         alt="Código de Barras" 
+                                         style="height: 80px; width: auto;" />
+                                }
+                                else
+                                {
+                                    <div class="text-danger">No se pudo generar el código de barras</div>
+                                }
+                            </div> *@
+                            <div class="barcode-container">
+                                @if (!string.IsNullOrEmpty(item.value.BarCodeImage))
+                                {
+                                    <img src="data:image/png;base64,@item.value.BarCodeImage" 
+                                         alt="Código de Barras"
+                                         style=" height: 80px;" />
+                                }
+                                else
+                                {
+                                    <span class="text-danger">No se pudo generar el código</span>
+                                }
                             </div>
                             <br />
-                            <style>
-                                img {
-                                    border: 1px solid #ccc; /* Añade un borde si es necesario */
-                                    padding: 5px;
-                                    margin-bottom: 10px; /* Espacio inferior */
-                                    box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.1); /* Sombra ligera */
-                                }
-                            </style>
-
                             <p>Pesado:</p>
                             <table class="mt-1" style="width: 100%;">
                                 <tr>
@@ -242,10 +277,11 @@
                     contador++;
                 }
             </div>
+            <br>
         </div>
+
     }
 }
-
 
 @if (!HideGrid)
 {
@@ -257,95 +293,244 @@
             }
             else
             {
-                <Grid TItem="ViewTickets"
-                      Class="table table-hover table-bordered table-striped mt-3"
-                      Data="Collection"
-                      AllowPaging="true"
-                      PageSize="15"
-                      AllowSelection="true"
-                      SelectionMode="GridSelectionMode.Multiple"
-                      SelectedItemsChanged="OnSelectedItemsChanged"
-                      AllowDetailView="true">
-                    <GridColumns>
-                        <GridColumn TItem="ViewTickets" HeaderText="Item" PropertyName="Item" >
-                            @context.Item
-                        </GridColumn>
-                        <GridColumn TItem="ViewTickets" HeaderText="OP" PropertyName="OP" SortKeySelector="item => item.OP">
-                            @context.OP
-                        </GridColumn>
-                        <GridColumn TItem="ViewTickets" HeaderText="OpSap" PropertyName="OpSap" SortKeySelector="item => item.OpSap">
-                            @context.OpSap
-                        </GridColumn>
-                        <GridColumn TItem="ViewTickets" HeaderText="Descripcion" style="width: 250px;" PropertyName="Descripcion" SortKeySelector="item => item.Descripcion">
-                            <input type="text" class="form-control" @bind="@context.Descripcion" @bind:event="onchange" />
-                        </GridColumn>
-                        <GridColumn TItem="ViewTickets" HeaderText="Diametro" PropertyName="Diametro" SortKeySelector="item => item.Diametro">
-                            <input type="number" class="form-control" @bind="@context.Diametro" @bind:event="onchange" />
-                        </GridColumn>
-                        <GridColumn TItem="ViewTickets" HeaderText="# Mezclas" PropertyName="Mezclas" SortKeySelector="item => item.Mezclas">
-                            <input type="number" class="form-control" @bind="@context.Mezclas" @bind:event="onchange" />
-                        </GridColumn>
-                        <GridColumn TItem="ViewTickets" HeaderText="Seca" PropertyName="Seca" SortKeySelector="item => item.Seca">
-                            <input type="text" class="form-control" @bind="@context.Seca" @bind:event="onchange" />
-                        </GridColumn>
-                        <GridColumn TItem="ViewTickets" HeaderText="Total Seca" PropertyName="TotalSeca" SortKeySelector="item => item.TotalSeca">
-                            @context.TotalSeca
-                        </GridColumn>
-                        <GridColumn TItem="ViewTickets" HeaderText="Binder" PropertyName="Binder" SortKeySelector="item => item.Binder">
-                            <input type="text" class="form-control" @bind="@context.Binder" @bind:event="onchange" />
-                        </GridColumn>
-                        <GridColumn TItem="ViewTickets" HeaderText="Total Binder" PropertyName="TotalBinder" SortKeySelector="item => item.TotalBinder">
-                            @context.TotalBinder
-                        </GridColumn>
-                        <GridColumn TItem="ViewTickets" HeaderText="¿Es doble?" PropertyName="IsDouble" Filterable="false" Sortable="false">
-                            <ChildContent>
-                                <Switch @bind-Value="@context.IsDouble" />
-                            </ChildContent>
-                        </GridColumn>
-                    </GridColumns>
-                    <GridDetailView TItem="ViewTickets">
-                        <Grid TItem="ViewTicketsDetails"
-                              Class="table table-hover border-top"
-                              Data="GetIngredients(context.OP)">
-                            <GridColumns>
-                                <GridColumn TItem="ViewTicketsDetails" Context="emp1" HeaderText="">
-                                    <input type="checkbox" class="form-check-input" @bind="emp1.IsSelected" />
-                                </GridColumn>
-                                <GridColumn TItem="ViewTicketsDetails" Context="emp1" HeaderText="Item" PropertyName="Item">
-                                    @emp1.Item
-                                </GridColumn>
-                                <GridColumn TItem="ViewTicketsDetails" Context="emp1" HeaderText="OP" PropertyName="OP">
-                                    @emp1.OP
-                                </GridColumn>
-                                <GridColumn TItem="ViewTicketsDetails" Context="emp1" HeaderText="OpSap" PropertyName="OpSap">
-                                    @emp1.OpSap
-                                </GridColumn>
-                                <GridColumn TItem="ViewTicketsDetails" Context="emp1" HeaderText="Descripcion" PropertyName="Descripcion">
-                                    @emp1.Descripcion
-                                </GridColumn>
-                                <GridColumn TItem="ViewTicketsDetails" Context="emp1" HeaderText="Diametro" PropertyName="Diametro">
-                                    @emp1.Diametro
-                                </GridColumn>
-                                <GridColumn TItem="ViewTicketsDetails" Context="emp1" HeaderText="# Mezclas" PropertyName="Mezclas">
-                                    @emp1.Mezclas
-                                </GridColumn>
-                                <GridColumn TItem="ViewTicketsDetails" Context="emp1" HeaderText="Seca" PropertyName="Seca">
-                                    @emp1.Seca
-                                </GridColumn>
-                                <GridColumn TItem="ViewTicketsDetails" Context="emp1" HeaderText="TotalSeca" PropertyName="TotalSeca">
-                                    @emp1.TotalSeca
-                                </GridColumn>
-                                <GridColumn TItem="ViewTicketsDetails" Context="emp1" HeaderText="Binder" PropertyName="Binder">
-                                    @emp1.Binder
-                                </GridColumn>
-                                <GridColumn TItem="ViewTicketsDetails" Context="emp1" HeaderText="TotalBinder" PropertyName="TotalBinder">
-                                    @emp1.TotalBinder
-                                </GridColumn>
-                            </GridColumns>
-                        </Grid>
-                    </GridDetailView>
-                </Grid>
+                <div class="table-responsive">
+                    <Grid TItem="ViewTickets"
+                         @ref="mainGridRef"
+                          Class="table table-hover table-bordered table-striped mt-3"
+                          Data="Collection"
+                          AllowPaging="true"
+                          PageSize="5"
+                          AllowSelection="true"
+                          SelectionMode="GridSelectionMode.Multiple"
+                          SelectedItemsChanged="OnSelectedItemsChanged"
+                          AllowDetailView="true">
+                        <GridColumns>
+                            <GridColumn TItem="ViewTickets" HeaderText="Item" PropertyName="Item">
+                                @context.Item
+                            </GridColumn>
+                            <GridColumn TItem="ViewTickets" HeaderText="OP" PropertyName="OP" SortKeySelector="item => item.OP">
+                                @context.OP
+                            </GridColumn>
+                            <GridColumn TItem="ViewTickets" HeaderText="OpSap" PropertyName="OpSap" SortKeySelector="item => item.OpSap">
+                                @context.OpSap
+                            </GridColumn>
+                            <GridColumn TItem="ViewTickets" HeaderText="Descripcion" style="width: 250px;" PropertyName="Descripcion" SortKeySelector="item => item.Descripcion">
+                                <input type="text" class="form-control" @bind="@context.Descripcion" @bind:event="onchange" />
+                            </GridColumn>
+                            <GridColumn TItem="ViewTickets" HeaderText="Diametro" PropertyName="Diametro" SortKeySelector="item => item.Diametro">
+                                <input type="number" class="form-control" @bind="@context.Diametro" @bind:event="onchange" />
+                            </GridColumn>
+                            <GridColumn TItem="ViewTickets" HeaderText="# Mezclas" PropertyName="Mezclas" SortKeySelector="item => item.Mezclas">
+                                <input type="number" class="form-control" @bind="@context.Mezclas" @bind:event="onchange" />
+                            </GridColumn>
+                            <GridColumn TItem="ViewTickets" HeaderText="Seca" PropertyName="Seca" SortKeySelector="item => item.Seca">
+                                <input type="text" class="form-control" @bind="@context.Seca" @bind:event="onchange" />
+                            </GridColumn>
+                            <GridColumn TItem="ViewTickets" HeaderText="Total Seca" PropertyName="TotalSeca" SortKeySelector="item => item.TotalSeca">
+                                @context.TotalSeca
+                            </GridColumn>
+                            <GridColumn TItem="ViewTickets" HeaderText="Binder" PropertyName="Binder" SortKeySelector="item => item.Binder">
+                                <input type="text" class="form-control" @bind="@context.Binder" @bind:event="onchange" />
+                            </GridColumn>
+                            <GridColumn TItem="ViewTickets" HeaderText="Total Binder" PropertyName="TotalBinder" SortKeySelector="item => item.TotalBinder">
+                                @context.TotalBinder
+                            </GridColumn>
+                            <GridColumn TItem="ViewTickets" HeaderText="¿Es doble?" PropertyName="IsDouble" Filterable="false" Sortable="false">
+                                <ChildContent>
+                                    <Switch @bind-Value="@context.IsDouble" />
+                                </ChildContent>
+                            </GridColumn>
+                            <GridColumn TItem="ViewTickets" HeaderText="Fecha_Registro" PropertyName="Fecha_Registro" SortKeySelector="item => item.Fecha_Registro">
+                                @context.Fecha_Registro
+                            </GridColumn>
+                        </GridColumns>
+                        <GridDetailView TItem="ViewTickets" Context="ticketPrincipal">
+                            <Grid TItem="ViewTicketsDetails"
+                                  @ref="detailsGridRef"
+                                  Class="table table-hover border-top"
+                                  Data="GetMezclasUnicasPorOP(ticketPrincipal.OP)">
+                                <GridColumns>
+                                    <!-- Checkbox para selección (usamos Context="mezcla" para evitar conflicto) -->
+                                    <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="">
+                                        <input type="checkbox" class="form-check-input" @bind="mezcla.IsSelected" />
+                                    </GridColumn>
+                                    <!-- Columnas de datos (todas usan el mismo contexto "mezcla") -->
+                                    <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="Item">@mezcla.Item</GridColumn>
+                                    <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="OP">@mezcla.OP</GridColumn>
+                                    <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="OpSap">@mezcla.OpSap</GridColumn>
+                                    <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="Descripción">@mezcla.Descripcion</GridColumn>
+                                    <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="Diámetro">@mezcla.Diametro</GridColumn>
+                                    <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="# Mezcla">@mezcla.Mezclas</GridColumn>
+                                    <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="Seca">@mezcla.Seca</GridColumn>
+                                    <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="Total Seca">@mezcla.TotalSeca</GridColumn>
+                                    <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="Binder">@mezcla.Binder</GridColumn>
+                                    <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="Total Binder">@mezcla.TotalBinder</GridColumn>
+                                    <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="Fecha Registro">@mezcla.Fecha_Registro</GridColumn>
+
+                                    @* <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="Acción">
+                                        @if (mezcla.Estatus == 1)
+                                        {
+                                            <button class="btn btn-sm btn-danger"
+                                                    @onclick="() => DesbloquearTicketEspecifico(mezcla.NoTicket, mezcla.OpSap, mezcla.OP)">
+                                                Desbloquear
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-sm btn-warning"
+                                                    @onclick="() => BloquearTicketEspecifico(mezcla.NoTicket, mezcla.OpSap, mezcla.OP)">
+                                                Bloquear
+                                            </button>
+                                            <span class="text-success ml-2">Disponible</span>
+                                        }
+                                    </GridColumn> *@
+                                     <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="Estado">
+                @if (mezcla.Estatus == 1)
+                {
+                    <span class="status-badge status-blocked">BLOQUEADO</span>
+                }
+                else
+                {
+                    <span class="status-badge status-available">DISPONIBLE</span>
+                }
+            </GridColumn>
+
+   <GridColumn TItem="ViewTicketsDetails" Context="mezcla" HeaderText="Acción">
+    <div @key="@($"action-{mezcla.OP}-{mezcla.OpSap}-{mezcla.NoTicket}")">
+        @if (mezcla.Estatus == 1)
+        {
+            <button class="btn btn-sm btn-danger action-button"
+                    @onclick="async () => await ShowActionModal(mezcla, false)">
+                <i class="fas fa-unlock"></i> Desbloquear
+            </button>
+        }
+        else
+        {
+            <button class="btn btn-sm btn-warning action-button"
+                    @onclick="async () => await ShowActionModal(mezcla, true)">
+                <i class="fas fa-lock"></i> Bloquear
+            </button>
+        }
+    </div>
+
+</GridColumn>
+                                </GridColumns>
+                            </Grid>
+                        </GridDetailView>
+                    </Grid>
+                </div>
             }
         </div>
     </div>
 }
+
+
+
+    <!-- Modal de Bloqueo/Desbloqueo -->
+@if (ShowTicketActionModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header @(IsBlockAction ? "bg-danger" : "bg-success") text-white">
+                    <h5 class="modal-title">@(IsBlockAction ? "Confirmar Bloqueo" : "Confirmar Desbloqueo")</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseActionModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="container-fluid">
+                        <div class="row mb-3">
+                            <div class="col-12">
+                                <p>¿Está seguro que desea @(IsBlockAction ? "bloquear" : "desbloquear") el siguiente ticket?</p>
+                                <div class="alert @(IsBlockAction ? "alert-danger" : "alert-success")">
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <strong>Orden SAP:</strong><br>
+                                            @CurrentActionTicket?.OpSap
+                                        </div>
+                                        <div class="col-md-6">
+                                            <strong>No. Ticket:</strong><br>
+                                            @CurrentActionTicket?.NoTicket
+                                        </div>
+                                    </div>
+                                    <div class="row mt-2">
+                                        <div class="col-12">
+                                            <strong>Descripción:</strong><br>
+                                            @CurrentActionTicket?.Descripcion
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseActionModal">
+                        <i class="fas fa-times me-2"></i>Cancelar
+                    </button>
+                    <button type="button" 
+                            class="btn @(IsBlockAction ? "btn-danger" : "btn-success")" 
+                            @onclick="ConfirmTicketAction">
+                             
+                        <i class="@(IsBlockAction ? "fas fa-lock" : " fas fa-unlock") me-2"></i>
+                        @(IsBlockAction ? "Confirmar Bloqueo" : "Confirmar Desbloqueo")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+            <style>
+    /* Estilos para el modal de confirmación */
+    .modal-content {
+        border-radius: 10px;
+        box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+    }
+    
+    .modal-header {
+        background-color: @(IsBlockAction ? "#dc3545" : "#28a745");
+        color: white;
+        border-radius: 9px 9px 0 0 !important;
+    }
+    
+    .modal-title {
+        font-weight: bold;
+    }
+    
+    .modal-footer {
+        justify-content: space-between;
+    }
+    
+    /* Estilos para los botones de acción */
+    .action-button {
+        min-width: 110px;
+        padding: 5px 10px;
+        font-size: 0.8rem;
+        transition: all 0.3s ease;
+    }
+    
+    .action-button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    }
+    
+    /* Estilos para los badges de estado */
+    .status-badge {
+        padding: 3px 8px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: bold;
+        text-transform: uppercase;
+    }
+    
+    .status-blocked {
+        background-color: #ffebee;
+        color: #c62828;
+        border: 1px solid #ef9a9a;
+    }
+    
+    .status-available {
+        background-color: #e8f5e9;
+        color: #2e7d32;
+        border: 1px solid #a5d6a7;
+    }
+</style>

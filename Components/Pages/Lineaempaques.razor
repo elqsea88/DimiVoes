@@ -1,0 +1,2003 @@
+﻿@page "/Lineaempaques"
+@using System.IO
+@using System.Linq
+@using System.Diagnostics
+@using System.Runtime.InteropServices
+@using DimiVoestalpine.Domain.Entities
+@using DimiVoestalpine.Repositories
+@using System.Threading
+@inject IJSRuntime JSRuntime
+@inject CodigoBarrasRepository CodigoBarrasRepo
+@inject NavigationManager NavigationManager
+
+<style>
+    .line-switch-container {
+        border-left: 4px solid #0d6efd;
+    }
+
+    .btn-group .btn {
+        min-width: 80px;
+    }
+
+    .form-switch .form-check-input:checked {
+        background-color: #198754;
+        border-color: #198754;
+    }
+
+    .form-switch .form-check-input:focus {
+        box-shadow: 0 0 0 0.25rem rgba(25, 135, 84, 0.25);
+    }
+
+    .history-item {
+        transition: all 0.2s;
+        border-left: 3px solid transparent;
+    }
+
+        .history-item:hover {
+            background-color: #f8f9fa;
+            border-left-color: #0d6efd;
+        }
+
+        .history-item.active {
+            background-color: #e7f1ff;
+            border-left-color: #0d6efd;
+        }
+
+        .history-item i.fa-search {
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .history-item:hover i.fa-search {
+            opacity: 1;
+            color: #0d6efd;
+        }
+
+    .scanner-container {
+        padding: 20px;
+        height: 100vh;
+    }
+
+    .scanned-code {
+        font-size: 1.2rem;
+        padding: 10px;
+    }
+
+    .barcode-display {
+        margin-top: 20px;
+        padding: 15px;
+        background-color: #f8f9fa;
+        border-radius: 5px;
+    }
+
+    .document-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 15px;
+        margin-top: 20px;
+    }
+
+    .document-card {
+        cursor: pointer;
+        transition: transform 0.2s;
+    }
+
+        .document-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+    .pdf-preview {
+        height: 200px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: #f5f5f5;
+    }
+
+    .document-viewer-container {
+        margin-top: 20px;
+        border: 1px solid #dee2e6;
+        border-radius: 5px;
+        padding: 20px;
+    }
+
+    .document-viewer-header {
+        padding: 10px 15px;
+        background-color: #f8f9fa;
+        border-bottom: 1px solid #dee2e6;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .border-primary {
+        border: 2px solid #007bff !important;
+    }
+
+    .file-icon-large {
+        font-size: 5rem;
+        margin-bottom: 1rem;
+    }
+
+    .local-file-info {
+        background-color: #f8f9fa;
+        padding: 15px;
+        border-radius: 5px;
+        margin-top: 15px;
+    }
+
+    .category-header {
+        transition: all 0.3s ease;
+        padding: 8px 12px;
+        border-radius: 5px;
+    }
+
+        .category-header:hover {
+            background-color: #f8f9fa;
+        }
+
+    .list-group {
+        transition: all 0.3s ease;
+        overflow: hidden;
+    }
+
+    .multi-line-indicator {
+        background-color: #e7f3ff;
+        border-left: 4px solid #0d6efd;
+        padding: 10px;
+        margin-bottom: 10px;
+        border-radius: 4px;
+    }
+
+    .line-badge {
+        font-size: 0.75rem;
+        margin-left: 5px;
+    }
+
+    .file-save-container {
+        background-color: #f8f9fa;
+        border: 1px solid #dee2e6;
+        border-radius: 5px;
+        padding: 15px;
+        margin-top: 20px;
+    }
+
+    .file-input-wrapper {
+        position: relative;
+        overflow: hidden;
+        display: inline-block;
+        width: 100%;
+    }
+
+    .file-input-wrapper input[type=file] {
+        position: absolute;
+        left: 0;
+        top: 0;
+        opacity: 0;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+    }
+
+    .file-input-label {
+        display: block;
+        padding: 10px 15px;
+        background: #e9ecef;
+        border: 1px dashed #6c757d;
+        border-radius: 4px;
+        text-align: center;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+        .file-input-label:hover {
+            background: #dee2e6;
+            border-color: #495057;
+        }
+
+    .file-preview {
+        margin-top: 10px;
+        padding: 10px;
+        background: white;
+        border-radius: 4px;
+        border: 1px solid #dee2e6;
+    }
+
+    .file-actions {
+        margin-top: 10px;
+        display: flex;
+        gap: 10px;
+    }
+</style>
+
+<script>
+    window.focusScannerInput = function() {
+        const input = document.querySelector('.scanned-code');
+        if (input) {
+            input.focus();
+        }
+    };
+
+    window.pdfDoc = null;
+    window.pageNum = 1;
+    window.pageRendering = false;
+    window.pageNumPending = null;
+    window.pdfNavigationBlocked = false;
+
+    function inicializarModalFunctions() {
+        console.log("Inicializando funciones del modal...");
+
+        window.mostrarPDFEnModal = function(base64Data) {
+            console.log("Mostrando PDF en modal");
+            const pdfViewer = document.getElementById('pdfViewerContainer');
+            const imageViewer = document.getElementById('imageViewerContainer');
+            const pdfNavigation = document.getElementById('pdfNavigation');
+
+            if (pdfViewer) pdfViewer.style.display = 'block';
+            if (imageViewer) imageViewer.style.display = 'none';
+            if (pdfNavigation) pdfNavigation.style.display = 'flex';
+
+            const canvas = document.getElementById('pdfCanvas');
+            if (canvas) {
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+
+            if (window.pdfDoc) {
+                window.pdfDoc.destroy();
+                window.pdfDoc = null;
+            }
+
+            if (typeof pdfjsLib !== 'undefined') {
+                const loadingTask = pdfjsLib.getDocument(base64Data);
+                loadingTask.promise.then(pdf => {
+                    window.pdfDoc = pdf;
+                    window.pageNum = 1;
+                    window.pageRendering = false;
+                    window.pageNumPending = null;
+                    window.pdfNavigationBlocked = false;
+                    renderPage(1);
+                }).catch(error => {
+                    console.error("Error cargando PDF:", error);
+                });
+            }
+        };
+
+        window.mostrarImagenEnModal = function(base64Data) {
+            console.log("Mostrando imagen en modal");
+            const pdfViewer = document.getElementById('pdfViewerContainer');
+            const imageViewer = document.getElementById('imageViewerContainer');
+            const pdfNavigation = document.getElementById('pdfNavigation');
+
+            if (pdfViewer) pdfViewer.style.display = 'none';
+            if (imageViewer) imageViewer.style.display = 'block';
+            if (pdfNavigation) pdfNavigation.style.display = 'none';
+
+            const imgPreview = document.getElementById('imagePreview');
+            if (imgPreview) {
+                imgPreview.src = base64Data;
+                imgPreview.onload = function() {
+                    console.log("Imagen cargada correctamente");
+                };
+            }
+        };
+
+        window.setDocumentTitle = function(title) {
+            console.log("Estableciendo título:", title);
+            const titleElement = document.getElementById('pdfPreviewModalLabel');
+            if (titleElement) {
+                titleElement.textContent = title;
+            }
+        };
+
+        window.setDocumentCategory = function(category) {
+            console.log("Estableciendo categoría:", category);
+            const categoryElement = document.getElementById('documentCategory');
+            const categoryBadge = document.getElementById('documentCategoryBadge');
+
+            if (categoryElement) {
+                categoryElement.textContent = category || 'Sin categoría';
+            }
+
+            if (categoryBadge) {
+                if (category && category.toUpperCase().includes('EMPAQUE')) {
+                    categoryBadge.className = 'badge bg-warning';
+                } else {
+                    categoryBadge.className = 'badge bg-info';
+                }
+            }
+        };
+
+    window.descargarArchivo = function (nombreArchivo, base64Data, mimeType) {
+        const byteCharacters = atob(base64Data);
+        const byteNumbers = new Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+            byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        const blob = new Blob([byteArray], { type: mimeType });
+
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = nombreArchivo;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+    };
+
+    window.leerArchivoComoBase64 = function (inputElement, callback) {
+        const file = inputElement.files[0];
+        if (!file) {
+            callback(null, null, null);
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function (e) {
+            const base64 = e.target.result.split(',')[1];
+            callback(base64, file.name, file.type);
+        };
+        reader.readAsDataURL(file);
+    };
+
+        function renderPage(num) {
+            if (!window.pdfDoc || window.pdfNavigationBlocked) return;
+          
+            window.pageRendering = true;
+            window.pdfNavigationBlocked = true;
+
+            window.pdfDoc.getPage(num).then(page => {
+                const canvas = document.getElementById('pdfCanvas');
+                if (!canvas) {
+                    window.pageRendering = false;
+                    window.pdfNavigationBlocked = false;
+                    return;
+                }
+
+                const ctx = canvas.getContext('2d');
+              
+                const viewport = page.getViewport({ scale: 1.0, rotation: 0 });
+              
+                const container = document.getElementById('pdfViewerContainer');
+                const containerWidth = container.clientWidth - 40;
+                const containerHeight = container.clientHeight - 40;
+              
+                const scaleX = containerWidth / viewport.width;
+                const scaleY = containerHeight / viewport.height;
+                const scale = Math.min(scaleX, scaleY, 2.0);
+              
+                const scaledViewport = page.getViewport({ scale: scale, rotation: 0 });
+
+                canvas.height = scaledViewport.height;
+                canvas.width = scaledViewport.width;
+
+                const renderContext = {
+                    canvasContext: ctx,
+                    viewport: scaledViewport
+                };
+
+                const renderTask = page.render(renderContext);
+              
+                renderTask.promise.then(() => {
+                    window.pageRendering = false;
+                    window.pdfNavigationBlocked = false;
+                  
+                    if (window.pageNumPending !== null) {
+                        const pendingNum = window.pageNumPending;
+                        window.pageNumPending = null;
+                        renderPage(pendingNum);
+                    }
+                  
+                    const pageInfo = document.getElementById('pageInfo');
+                    if (pageInfo) {
+                        pageInfo.textContent = `Página ${num} de ${window.pdfDoc.numPages}`;
+                    }
+
+                    const prevBtn = document.getElementById('prevPage');
+                    const nextBtn = document.getElementById('nextPage');
+                    if (prevBtn) prevBtn.disabled = num <= 1;
+                    if (nextBtn) nextBtn.disabled = num >= window.pdfDoc.numPages;
+                }).catch(error => {
+                    console.error("Error renderizando página:", error);
+                    window.pageRendering = false;
+                    window.pdfNavigationBlocked = false;
+                });
+            }).catch(error => {
+                console.error("Error obteniendo página:", error);
+                window.pageRendering = false;
+                window.pdfNavigationBlocked = false;
+            });
+        }
+
+        function queueRenderPage(num) {
+            if (window.pageRendering || window.pdfNavigationBlocked) {
+                window.pageNumPending = num;
+            } else {
+                renderPage(num);
+            }
+        }
+
+        function navigatePage(direction) {
+            if (window.pdfNavigationBlocked || !window.pdfDoc) return;
+            
+            const newPageNum = window.pageNum + direction;
+            
+            if (newPageNum >= 1 && newPageNum <= window.pdfDoc.numPages) {
+                window.pageNum = newPageNum;
+                queueRenderPage(window.pageNum);
+            }
+        }
+
+        const prevBtn = document.getElementById('prevPage');
+        const nextBtn = document.getElementById('nextPage');
+
+        if (prevBtn) {
+            prevBtn.replaceWith(prevBtn.cloneNode(true));
+            const newPrevBtn = document.getElementById('prevPage');
+            newPrevBtn.addEventListener('click', () => {
+                navigatePage(-1);
+            });
+        }
+
+        if (nextBtn) {
+            nextBtn.replaceWith(nextBtn.cloneNode(true));
+            const newNextBtn = document.getElementById('nextPage');
+            newNextBtn.addEventListener('click', () => {
+                navigatePage(1);
+            });
+        }
+
+        const modal = document.getElementById('pdfPreviewModal');
+        if (modal) {
+            modal.addEventListener('hidden.bs.modal', function() {
+                console.log("Modal cerrado");
+              
+                if (window.pdfDoc) {
+                    window.pdfDoc.destroy();
+                    window.pdfDoc = null;
+                }
+              
+                window.pageNum = 1;
+                window.pageRendering = false;
+                window.pageNumPending = null;
+                window.pdfNavigationBlocked = false;
+
+                if (typeof DotNet !== 'undefined') {
+                    DotNet.invokeMethodAsync('YourAssemblyName', 'ModalCerrado');
+                }
+
+                const categoryElement = document.getElementById('documentCategory');
+                if (categoryElement) {
+                    categoryElement.textContent = '';
+                }
+            });
+
+            modal.addEventListener('shown.bs.modal', function() {
+                console.log("Modal abierto");
+            });
+        }
+    }
+
+    window.cerrarModalCompletamente = function() {
+        console.log("Cerrando modal completamente");
+        const modalElement = document.getElementById('pdfPreviewModal');
+        if (modalElement) {
+            const modalInstance = bootstrap.Modal.getInstance(modalElement);
+            if (modalInstance) {
+                modalInstance.hide();
+            } else {
+                new bootstrap.Modal(modalElement).hide();
+            }
+
+            if (window.pdfDoc) {
+                window.pdfDoc.destroy();
+                window.pdfDoc = null;
+            }
+          
+            window.pageNum = 1;
+            window.pageRendering = false;
+            window.pageNumPending = null;
+            window.pdfNavigationBlocked = false;
+
+            const canvas = document.getElementById('pdfCanvas');
+            if (canvas) {
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+
+            const imgPreview = document.getElementById('imagePreview');
+            if (imgPreview) {
+                imgPreview.src = '';
+            }
+        }
+    };
+
+    document.addEventListener('DOMContentLoaded', function() {
+        console.log("DOM cargado, inicializando modal...");
+        if (typeof pdfjsLib !== 'undefined') {
+            inicializarModalFunctions();
+        } else {
+            console.log("pdfjsLib no está cargado aún");
+            setTimeout(inicializarModalFunctions, 1000);
+        }
+    });
+
+    if (typeof bootstrap !== 'undefined') {
+        inicializarModalFunctions();
+    }
+</script>
+
+<div class="container-fluid scanner-container">
+    <div class="row">
+        <div class="monitoring-status mb-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <small class="text-muted">
+                    <i class="fas fa-sync-alt @(estaMonitoreando ? "fa-spin" : "") me-1"></i>
+                    Monitoreo: <span class="@(estaMonitoreando ? "text-success" : "text-danger")">@(estaMonitoreando ? "ACTIVO" : "INACTIVO")</span>
+                </small>
+                <small class="text-muted">
+                    <i class="fas fa-clock me-1"></i>
+                    Cada 5s
+                </small>
+            </div>
+            @if (!string.IsNullOrEmpty(ultimoCodigoRegistrado))
+            {
+                <div class="mt-2 p-2 bg-light rounded">
+                    <small class="text-muted">Último código detectado:</small>
+                    <div class="fw-bold">@ultimoCodigoRegistrado</div>
+                </div>
+            }
+        </div>
+        <div class="monitoring-controls mb-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted">Monitoreo automático</span>
+                <div>
+                    @if (estaMonitoreando)
+                    {
+                        <button class="btn btn-sm btn-outline-danger" @onclick="DetenerMonitoreoUltimoRegistro">
+                            <i class="fas fa-pause"></i> Detener
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-sm btn-outline-success" @onclick="IniciarMonitoreoUltimoRegistro">
+                            <i class="fas fa-play"></i> Iniciar
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="line-switch-container mb-4 p-3 bg-light rounded">
+            <div class="d-flex justify-content-between align-items-center">
+                <label class="fw-bold">Línea de empaque:</label>
+                <div class="btn-group" role="group">
+                    <input type="radio" class="btn-check" name="lineaOptions" id="linea1"
+                           @onchange="() => CambiarLinea(1)" checked="@(LineaSeleccionada == 1)">
+                    <label class="btn btn-outline-primary" for="linea1">Línea 1</label>
+
+                    <input type="radio" class="btn-check" name="lineaOptions" id="linea2"
+                           @onchange="() => CambiarLinea(2)" checked="@(LineaSeleccionada == 2)">
+                    <label class="btn btn-outline-primary" for="linea2">Línea 2</label>
+                </div>
+                <div class="form-check form-switch mt-3">
+                    <input class="form-check-input" type="checkbox" role="switch"
+                           id="buscarAmbasLineas"
+                           checked="@BuscarEnAmbasLineas"
+                           @onchange="@((e) => BuscarEnAmbasLineas = !BuscarEnAmbasLineas)" />
+                    <label class="form-check-label" for="buscarAmbasLineas">
+                        <i class="fas fa-layer-group me-1"></i> Buscar en ambas líneas
+                    </label>
+                </div>
+            </div>
+            <div class="mt-2">
+                <small class="text-muted">
+                    <i class="fas fa-info-circle"></i>
+                    @if (BuscarEnAmbasLineas)
+                    {
+                        <span>Buscando en <strong>todas las líneas</strong></span>
+                    }
+                    else
+                    {
+                        <span>Solo se mostrarán códigos de la línea @LineaSeleccionada</span>
+                    }
+                </small>
+            </div>
+        </div>
+
+        @if (registrosMultiples.Any() && registrosMultiples.Count > 1)
+        {
+            <div class="multi-line-indicator mb-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <i class="fas fa-layer-group text-primary me-2"></i>
+                        <small class="text-muted">Este código existe en múltiples líneas:</small>
+                    </div>
+                    <div>
+                        @foreach (var registro in registrosMultiples)
+                        {
+                            <span class="badge @(registro.Linea == LineaSeleccionada ? "bg-primary" : "bg-secondary") line-badge"
+                                  @onclick="() => CambiarRegistroLinea(registro.Linea)"
+                                  style="cursor: pointer;">
+                                Línea @registro.Linea
+                            </span>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="ultimo-registro-container mb-3">
+            <div class="card">
+                <div class="card-header bg-light">
+                    <h6 class="mb-0"><i class="fas fa-database me-2"></i>Último Registro de Tabla</h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <small class="text-muted">Código Principal:</small>
+                            <div class="fw-bold">@(string.IsNullOrEmpty(ultimoCodigoTabla) ? "---" : ultimoCodigoTabla)</div>
+                        </div>
+                        <div class="col-md-4">
+                            <small class="text-muted">Segundo Código:</small>
+                            @if (mostrarEsperandoSegundoEscaneo && string.IsNullOrEmpty(ultimoScandosTabla))
+                            {
+                                <div class="fw-bold text-warning">
+                                    <i class="fas fa-clock me-1"></i> Esperando segundo escaneo...
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="fw-bold">@(string.IsNullOrEmpty(ultimoScandosTabla) ? "---" : ultimoScandosTabla)</div>
+                            }
+                        </div>
+                        <div class="col-md-4">
+                            <small class="text-muted">Estado:</small>
+                            <div class="fw-bold @(ultimoEstadoTabla == 2 ? "text-success" : "text-warning")">
+                                @if (ultimoEstadoTabla == 2)
+                                {
+                                    <i class="fas fa-check-circle me-1"></i>
+                                    <span>Coinciden</span>
+                                }
+                                else
+                                {
+                                    <i class="fas fa-times-circle me-1"></i>
+                                    <span>No coinciden</span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (mostrarMensajeNoCoincide)
+                    {
+                        <div class="alert alert-warning mt-2 mb-0">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            Los códigos escaneados no coinciden
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(lastScannedBarcode))
+        {
+            <div class="file-save-container">
+                <h6><i class="fas fa-upload me-2"></i>Guardar Archivo para Código: @lastScannedBarcode</h6>
+                <div class="file-input-wrapper">
+                    <input type="file" id="fileInput" @onchange="HandleFileSelection" />
+                    <label for="fileInput" class="file-input-label">
+                        <i class="fas fa-cloud-upload-alt me-2"></i>
+                        Seleccionar archivo para guardar
+                    </label>
+                </div>
+                
+                @if (!string.IsNullOrEmpty(archivoSeleccionadoNombre))
+                {
+                    <div class="file-preview">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <i class="@GetFileIconClassPorNombre(archivoSeleccionadoNombre) me-2"></i>
+                                <strong>@archivoSeleccionadoNombre</strong>
+                            </div>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="LimpiarArchivoSeleccionado">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="file-actions">
+                        <button class="btn btn-success btn-sm" @onclick="GuardarArchivo" disabled="@guardandoArchivo">
+                            <i class="fas fa-save me-1"></i>
+                            @(guardandoArchivo ? "Guardando..." : "Guardar Archivo")
+                        </button>
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="LimpiarArchivoSeleccionado">
+                            <i class="fas fa-times me-1"></i>
+                            Cancelar
+                        </button>
+                    </div>
+                }
+                
+                @if (!string.IsNullOrEmpty(mensajeGuardado))
+                {
+                    <div class="alert @(guardadoExitoso ? "alert-success" : "alert-danger") mt-2">
+                        @mensajeGuardado
+                    </div>
+                }
+            </div>
+        }
+
+        <div class="col-md-4">
+            <div class="scan-results">
+                <div class="form-group">
+                    <input type="text" class="form-control scanned-code mb-4"
+                           @bind-value="scannedBarcode"
+                           @oninput="HandleBarcodeInput"
+                           placeholder="Introduce o escanea el código de barras" />
+                </div>
+
+                <button class="btn btn-primary btn-block mb-4" @onclick="BuscarDocumentosLocales"
+                        disabled="@(string.IsNullOrEmpty(scannedBarcode))">
+                    <i class="fas fa-search"></i> Buscar Documentos
+                </button>
+
+                @if (mostrarErrorLinea)
+                {
+                    <div class="alert alert-danger validation-alert mt-3" role="alert">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                        </div>
+                        <small class="text-muted d-block mt-1">
+                            Por favor, verifique el código o cambie de línea.
+                        </small>
+                    </div>
+                }
+
+                @MostrarAlertaErrorLinea()
+
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="mb-0"><i class="fas fa-history mr-2"></i>Historial</h5>
+                    <small class="text-muted">Últimos escaneos</small>
+                </div>
+
+                @if (historialEscaneos != null && historialEscaneos.Any())
+                {
+                    <div class="list-group">
+                        @foreach (var item in historialEscaneos)
+                        {
+                            <div class="list-group-item list-group-item-action"
+                                 @onclick="() => CargarDesdeHistorial(item.CodigoBarras)">
+                                <div class="d-flex justify-content-between">
+                                    <small>@item.FechaEscaneo.ToString("dd/MM/yyyy HH:mm")</small>
+                                    <span class="badge bg-primary">@item.CodigoBarras</span>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-info">No hay registros de escaneos recientes</div>
+                }
+
+                @if (!string.IsNullOrEmpty(lastScannedBarcode))
+                {
+                    <div class="barcode-display text-center mt-3">
+                        <svg id="@barcodeImageId" class="barcode"></svg>
+                        <p class="text-muted mt-2">Código escaneado: <strong>@lastScannedBarcode</strong></p>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="col-md-8">
+            @if (!string.IsNullOrEmpty(lastScannedBarcode))
+            {
+                <div class="search-summary bg-light p-3 rounded mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h5 class="mb-0"><i class="fas fa-search mr-2"></i>Resultados para: @lastScannedBarcode</h5>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="LimpiarBusqueda">
+                            <i class="fas fa-times"></i> Limpiar
+                        </button>
+                    </div>
+                    <div class="d-flex align-items-center">
+                        <span class="badge @(documentosLocales?.Count > 0 ? "badge-success" : "badge-primary")" style="background-color: #008000; color: white;">
+                            @(documentosLocales?.Count ?? 0) documento(s)
+                        </span>
+                        @if (registrosMultiples.Any() && registrosMultiples.Count > 1)
+                        {
+                            <span class="badge bg-info ms-2">
+                                <i class="fas fa-layer-group me-1"></i>
+                                @registrosMultiples.Count líneas
+                            </span>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (mostrarMensajeSinDocumentos && !string.IsNullOrEmpty(lastScannedBarcode))
+            {
+                <div class="text-center py-5">
+                    <i class="fas fa-folder-open fa-4x text-muted mb-4"></i>
+                    <h4 class="text-muted mb-3">No hay documentos disponibles</h4>
+                    <p class="text-muted small mb-3">Este código no se agregará al historial</p>
+                    <div class="card bg-light p-3 d-inline-block">
+                        <span class="text-muted small">Código escaneado:</span>
+                        <span class="fw-bold">@lastScannedBarcode</span>
+                    </div>
+                </div>
+            }
+
+            @if (documentosLocales != null && documentosLocales.Any())
+            {
+                <div class="document-list-container">
+                    @{
+                        var grupos = documentosLocales
+                        .GroupBy(d => d.CategoriaNombre ?? "Sin categoría")
+                        .OrderBy(g => g.Key.Equals("HOJA DE ESPECIFICACION DE EMPAQUE", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                        .ThenBy(g => g.Key);
+                    }
+
+                    @foreach (var grupo in grupos)
+                    {
+                        var categoriaKey = grupo.Key;
+                        var esEspecificacionEmpaque = categoriaKey.Equals("HOJA DE ESPECIFICACION DE EMPAQUE", StringComparison.OrdinalIgnoreCase);
+                        var expandido = esEspecificacionEmpaque || CategoriaExpandida(categoriaKey);
+
+                        <div class="mb-4">
+                            <div class="d-flex justify-content-between align-items-center mb-3 category-header
+                                             @(esEspecificacionEmpaque ? "especificacion" : "")"
+                                 @onclick="() => AlternarCategoria(categoriaKey)"
+                                 style="cursor: pointer;">
+                                <h5 class="mb-0">
+                                    <i class="fas @(expandido ? "fa-folder-open" : "fa-folder") me-2"></i>
+                                    @grupo.Key
+                                    <span class="badge bg-secondary ms-2">@grupo.Count()</span>
+                                </h5>
+                                <i class="fas @(expandido ? "fa-chevron-up" : "fa-chevron-down")"></i>
+                            </div>
+
+                            @if (expandido)
+                            {
+                                <ul class="list-group">
+                                    @foreach (var doc in grupo.OrderBy(d => d.NombreArchivo))
+                                    {
+                                        <li class="list-group-item list-group-item-action
+                                                                                    @(documentoSeleccionado?.RutaCompleta == doc.RutaCompleta ? "active" : "")"
+                                            @onclick="() => SeleccionarDocumento(doc)">
+                                            <div class="d-flex justify-content-between align-items-center">
+                                                <div>
+                                                    <i class="@GetFileIconClass(doc) me-2"></i>
+                                                    @doc.NombreArchivo
+                                                    @if (doc.LineaAsociada > 0)
+                                                    {
+                                                        <span class="badge bg-info line-badge">Línea @doc.LineaAsociada</span>
+                                                    }
+                                                </div>
+                                                <small class="text-muted">@doc.TipoArchivo.ToUpper() - @doc.TamanioKB KB</small>
+                                            </div>
+                                            @if (!string.IsNullOrEmpty(doc.Descripcion) && doc.Descripcion != "Sin descripción")
+                                            {
+                                                <div class="small text-muted mt-1">@doc.Descripcion</div>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (documentoSeleccionado != null)
+            {
+                <div class="document-viewer-container mt-3">
+                    <div class="document-viewer-header">
+                        <h5 class="mb-0">
+                            <i class="@GetFileIconClass(documentoSeleccionado) mr-2"></i>
+                            @documentoSeleccionado.NombreArchivo
+                            @if (documentoSeleccionado.LineaAsociada > 0)
+                            {
+                                <span class="badge bg-info line-badge">Línea @documentoSeleccionado.LineaAsociada</span>
+                            }
+                        </h5>
+                        <div>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => documentoSeleccionado = null">
+                                <i class="fas fa-times"></i> Cerrar
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="text-center mt-4">
+                        <i class="@GetFileIconClass(documentoSeleccionado) file-icon-large"></i>
+                        <h4>@documentoSeleccionado.NombreArchivo</h4>
+
+                        <div class="local-file-info text-start">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <p><strong>Tipo:</strong> @documentoSeleccionado.TipoArchivo.ToUpper()</p>
+                                    <p><strong>Tamaño:</strong> @(documentoSeleccionado.TamanioKB) KB</p>
+                                </div>
+                                <div class="col-md-6">
+                                    <p><strong>Modificado:</strong> @documentoSeleccionado.FechaModificacion.ToString("dd/MM/yyyy HH:mm")</p>
+                                    <p><strong>Ubicación:</strong> <span class="text-truncate d-inline-block" style="max-width: 200px;">@documentoSeleccionado.RutaCompleta</span></p>
+                                    @if (documentoSeleccionado.LineaAsociada > 0)
+                                    {
+                                        <p><strong>Línea asociada:</strong> @documentoSeleccionado.LineaAsociada</p>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-4">
+                            <button class="btn btn-primary me-2"
+                                    @onclick="() => abrirPreview(documentoSeleccionado)">
+                                <i class="fas fa-external-link-alt me-2"></i> Visualizar
+                            </button>
+                            <button class="btn btn-outline-success"
+                                    @onclick="() => DescargarDocumento(documentoSeleccionado)">
+                                <i class="fas fa-download me-2"></i> Descargar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="pdfPreviewModal" tabindex="-1" aria-labelledby="pdfPreviewModalLabel"
+     aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-xl" style="max-width: 1400px; width: 100%;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="pdfPreviewModalLabel">Previsualización de Documento</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <span class="badge bg-info" id="documentCategoryBadge">Categoría: <span id="documentCategory"></span></span>
+                </div>
+                <div id="pdfViewerContainer" style="width: 100%; height: 600px; overflow: auto; display: flex; justify-content: center; align-items: flex-start; background-color: #525659;">
+                    <canvas id="pdfCanvas"></canvas>
+                </div>
+                <div id="imageViewerContainer" style="display: none; text-align: center;">
+                    <img id="imagePreview" class="img-fluid" style="max-width: 100%; max-height: 600px;">
+                </div>
+            </div>
+            <div class="modal-footer" id="pdfNavigation">
+                <div class="d-flex justify-content-between w-100">
+                    <div>
+                        <button id="prevPage" class="btn btn-secondary" disabled>Anterior</button>
+                        <span id="pageInfo" class="mx-2">Página 0 de 0</span>
+                        <button id="nextPage" class="btn btn-secondary">Siguiente</button>
+                    </div>
+                    <div>
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<NotificationToast />
+
+@code {
+    private bool BuscarEnAmbasLineas = false;
+    private int LineaSeleccionada = 1;
+    private bool mostrarErrorLinea = false;
+    private string mensajeErrorLinea = "";
+    private string codigoLineaInvalida = "";
+    private string ultimoCodigoTabla = string.Empty;
+    private string ultimoScandosTabla = string.Empty;
+    private int ultimoEstadoTabla = 0;
+    private bool mostrarMensajeNoCoincide = false;
+    private string ultimoCodigoMonitoreo = string.Empty;
+    private string ultimoScandosMonitoreo = string.Empty;
+    private bool mostrarEsperandoSegundoEscaneo = false;
+    private System.Threading.Timer inputClearTimer;
+    private const int INPUT_CLEAR_DELAY = 10000;
+    private System.Threading.Timer ultimoRegistroTimer;
+    private const int ULTIMO_REGISTRO_INTERVAL = 500;
+    private string ultimoCodigoRegistrado = string.Empty;
+    private int ultimoConteoRegistrado = 0;
+    private bool estaMonitoreando = false;
+    private bool estaProcesandoMonitoreo = false;
+    private SemaphoreSlim monitoreoSemaphore = new SemaphoreSlim(1, 1);
+
+    private List<(string Codigo, string Scandos, int Estado, int Linea)> registrosMultiples = new List<(string, string, int, int)>();
+    private string codigoActualMultiplesRegistros = string.Empty;
+
+    private string archivoSeleccionadoBase64 = string.Empty;
+    private string archivoSeleccionadoNombre = string.Empty;
+    private string archivoSeleccionadoTipo = string.Empty;
+    private bool guardandoArchivo = false;
+    private string mensajeGuardado = string.Empty;
+    private bool guardadoExitoso = false;
+
+    public class ScannedItem
+    {
+        public string Barcode { get; set; }
+        public DateTime ScanTime { get; set; }
+    }
+
+    public class DocumentoLocal
+    {
+        public string CodigoBarras { get; set; }
+        public string NombreArchivo { get; set; }
+        public string RutaCompleta { get; set; }
+        public string TipoArchivo { get; set; }
+        public string Descripcion { get; set; }
+        public long TamanioBytes { get; set; }
+        public double TamanioKB => Math.Round(TamanioBytes / 1024.0, 2);
+        public DateTime FechaModificacion { get; set; }
+        public int? CategoriaId { get; set; }
+        public string CategoriaNombre { get; set; }
+        public int LineaAsociada { get; set; } = 0;
+    }
+
+    private string scannedBarcode = "";
+    private string lastScannedBarcode = "";
+    private List<ScannedItem> scanHistory = new List<ScannedItem>();
+    private List<DocumentoLocal> documentosLocales = new List<DocumentoLocal>();
+    private DocumentoLocal documentoSeleccionado = null;
+    private bool mostrarMensajeSinDocumentos = false;
+    private string mensajeSinDocumentos = "Busque los documentos para el código escaneado";
+    private string barcodeImageId = "barcode-image";
+    private string rutaBaseDocumentos = "/var/www/pdfs_doc";
+    private IEnumerable<HistorialEscaneo> historialEscaneos = new List<HistorialEscaneo>();
+    private System.Threading.Timer searchTimer;
+    private string lastProcessedBarcode = "";
+    private DocumentoLocal documentoSeleccionadoModal = null;
+    private bool modalEstaAbierto = false;
+    private bool bloqueoAperturaAutomatica = false;
+    private Dictionary<string, bool> categoriasExpandidas = new Dictionary<string, bool>();
+
+    private async Task HandleFileSelection(ChangeEventArgs e)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("leerArchivoComoBase64", 
+                e.Value, 
+                DotNetObjectReference.Create(this));
+        }
+        catch (Exception ex)
+        {
+            mensajeGuardado = $"Error al leer archivo: {ex.Message}";
+            guardadoExitoso = false;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public void OnFileRead(string base64Data, string fileName, string fileType)
+    {
+        archivoSeleccionadoBase64 = base64Data;
+        archivoSeleccionadoNombre = fileName;
+        archivoSeleccionadoTipo = fileType;
+        mensajeGuardado = string.Empty;
+        StateHasChanged();
+    }
+
+    private async Task GuardarArchivo()
+    {
+        if (string.IsNullOrEmpty(archivoSeleccionadoBase64) || string.IsNullOrEmpty(lastScannedBarcode))
+        {
+            mensajeGuardado = "No hay archivo seleccionado o código de barras";
+            guardadoExitoso = false;
+            StateHasChanged();
+            return;
+        }
+
+        guardandoArchivo = true;
+        mensajeGuardado = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var directorioCodigo = Path.Combine(rutaBaseDocumentos, lastScannedBarcode);
+            if (!Directory.Exists(directorioCodigo))
+            {
+                Directory.CreateDirectory(directorioCodigo);
+            }
+
+            var rutaCompleta = Path.Combine(directorioCodigo, archivoSeleccionadoNombre);
+            if (File.Exists(rutaCompleta))
+            {
+                mensajeGuardado = $"Ya existe un archivo con el nombre '{archivoSeleccionadoNombre}' en este código. Por favor, renombre el archivo.";
+                guardadoExitoso = false;
+                guardandoArchivo = false;
+                StateHasChanged();
+                return;
+            }
+
+            var fileBytes = Convert.FromBase64String(archivoSeleccionadoBase64);
+            await File.WriteAllBytesAsync(rutaCompleta, fileBytes);
+
+            mensajeGuardado = $"Archivo '{archivoSeleccionadoNombre}' guardado exitosamente para el código {lastScannedBarcode}";
+            guardadoExitoso = true;
+
+            LimpiarArchivoSeleccionado();
+            await CargarDocumentosSinRegistrar(lastScannedBarcode);
+        }
+        catch (Exception ex)
+        {
+            mensajeGuardado = $"Error al guardar archivo: {ex.Message}";
+            guardadoExitoso = false;
+        }
+        finally
+        {
+            guardandoArchivo = false;
+            StateHasChanged();
+        }
+    }
+
+    private void LimpiarArchivoSeleccionado()
+    {
+        archivoSeleccionadoBase64 = string.Empty;
+        archivoSeleccionadoNombre = string.Empty;
+        archivoSeleccionadoTipo = string.Empty;
+        mensajeGuardado = string.Empty;
+        StateHasChanged();
+    }
+
+    private async Task DescargarDocumento(DocumentoLocal documento)
+    {
+        try
+        {
+            if (File.Exists(documento.RutaCompleta))
+            {
+                byte[] fileBytes = await File.ReadAllBytesAsync(documento.RutaCompleta);
+                string base64 = Convert.ToBase64String(fileBytes);
+
+                string mimeType = documento.TipoArchivo.ToLower() switch
+                {
+                    "pdf" => "application/pdf",
+                    "jpg" or "jpeg" => "image/jpeg",
+                    "png" => "image/png",
+                    "gif" => "image/gif",
+                    "doc" => "application/msword",
+                    "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "xls" => "application/vnd.ms-excel",
+                    "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    _ => "application/octet-stream"
+                };
+
+                await JSRuntime.InvokeVoidAsync("descargarArchivo", documento.NombreArchivo, base64, mimeType);
+            }
+            else
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "El archivo no existe en el servidor");
+            }
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Error al descargar: {ex.Message}");
+        }
+    }
+
+    private string GetFileIconClassPorNombre(string nombreArchivo)
+    {
+        var extension = Path.GetExtension(nombreArchivo).ToLower().TrimStart('.');
+        return extension switch
+        {
+            "pdf" => "fas fa-file-pdf text-danger",
+            "doc" or "docx" => "fas fa-file-word text-primary",
+            "xls" or "xlsx" => "fas fa-file-excel text-success",
+            "jpg" or "jpeg" or "png" or "gif" => "fas fa-file-image text-warning",
+            _ => "fas fa-file text-secondary"
+        };
+    }
+
+    private async Task ManejarMultiplesRegistros(string codigo)
+    {
+        try
+        {
+            registrosMultiples.Clear();
+            codigoActualMultiplesRegistros = codigo;
+
+            var validoLinea1 = await CodigoBarrasRepo.ValidarCodigoPerteneceALinea(codigo, "1");
+            if (validoLinea1)
+            {
+                registrosMultiples.Add((codigo, "", 0, 1));
+            }
+
+            var validoLinea2 = await CodigoBarrasRepo.ValidarCodigoPerteneceALinea(codigo, "2");
+            if (validoLinea2)
+            {
+                registrosMultiples.Add((codigo, "", 0, 2));
+            }
+
+            if (registrosMultiples.Any())
+            {
+                var primerRegistro = registrosMultiples.First();
+                await ProcesarNuevoRegistro((primerRegistro.Codigo, primerRegistro.Scandos, primerRegistro.Estado));
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error al manejar múltiples registros: {ex.Message}");
+        }
+    }
+
+    private async Task CambiarRegistroLinea(int linea)
+    {
+        var registro = registrosMultiples.FirstOrDefault(r => r.Linea == linea);
+        if (!string.IsNullOrEmpty(registro.Codigo))
+        {
+            await ProcesarNuevoRegistro((registro.Codigo, registro.Scandos, registro.Estado));
+            LineaSeleccionada = linea;
+            await BuscarDocumentosLocalesConCodigo(registro.Codigo);
+            StateHasChanged();
+        }
+    }
+
+    private async Task LimpiarBusqueda()
+    {
+        try
+        {
+            await CodigoBarrasRepo.EliminarUltimoRegistro();
+            Console.WriteLine("Último registro eliminado de la tabla");
+
+            ClearSearch();
+
+            await JSRuntime.InvokeVoidAsync("console.log", $"Búsqueda limpiada. Permanece en Línea {LineaSeleccionada}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error al limpiar búsqueda: {ex.Message}");
+            await JSRuntime.InvokeVoidAsync("alert", $"Error al limpiar: {ex.Message}");
+        }
+    }
+
+    private async Task CambiarLinea(int linea)
+    {
+        if (LineaSeleccionada != linea)
+        {
+            var codigoActual = lastScannedBarcode;
+            var documentoActual = documentoSeleccionado;
+
+            mostrarErrorLinea = false;
+            codigoLineaInvalida = "";
+            documentoSeleccionado = null;
+            scannedBarcode = "";
+            lastProcessedBarcode = "";
+            ultimoCodigoRegistrado = "";
+
+            ResetearCamposTabla();
+            StopInputClearTimer();
+
+            LineaSeleccionada = linea;
+
+            if (!string.IsNullOrEmpty(codigoActual))
+            {
+                await BuscarDocumentosLocalesConCodigo(codigoActual);
+
+                if (documentoActual != null && documentosLocales != null)
+                {
+                    var mismoDocumento = documentosLocales.FirstOrDefault(d => 
+                        d.RutaCompleta == documentoActual.RutaCompleta);
+                    if (mismoDocumento != null)
+                    {
+                        documentoSeleccionado = mismoDocumento;
+                    }
+                }
+            }
+
+            StateHasChanged();
+        }
+    }
+
+    private async Task<bool> ValidarLineaCodigo(string codigo, bool forzarValidacion = false)
+    {
+        // if (string.IsNullOrEmpty(codigo)) return true;
+
+        // if (BuscarEnAmbasLineas && !forzarValidacion)
+        // {
+        //     mostrarErrorLinea = false;
+        //     codigoLineaInvalida = "";
+        //     return true;
+        // }
+
+        // string lineaEnBD = await ObtenerLineaCodigoAlternativo(codigo);
+
+        // bool esValido = await CodigoBarrasRepo.ValidarCodigoPerteneceALinea(
+        //     codigo,
+        //     LineaSeleccionada.ToString()
+        // );
+
+        // if (!esValido)
+        // {
+        //     mostrarErrorLinea = true;
+        //     codigoLineaInvalida = codigo;
+
+        //     if (string.IsNullOrEmpty(lineaEnBD))
+        //     {
+        //         mensajeErrorLinea = $"El código {codigo} no tiene línea asignada en el sistema";
+        //     }
+        //     else
+        //     {
+        //         mensajeErrorLinea = $"El código {codigo} pertenece a la {lineaEnBD}, no a la Línea {LineaSeleccionada}";
+        //     }
+        // }
+        // else
+        // {
+        //     mostrarErrorLinea = false;
+        //     codigoLineaInvalida = "";
+        // }
+
+        return true;
+    }
+
+    private async Task<string> ObtenerLineaCodigoAlternativo(string codigo)
+    {
+        try
+        {
+            var validoLinea1 = await CodigoBarrasRepo.ValidarCodigoPerteneceALinea(codigo, "1");
+            if (validoLinea1) return "Línea 1";
+
+            var validoLinea2 = await CodigoBarrasRepo.ValidarCodigoPerteneceALinea(codigo, "2");
+            if (validoLinea2) return "Línea 2";
+
+            return "";
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private void IniciarMonitoreoUltimoRegistro()
+    {
+        if (estaMonitoreando) return;
+
+        estaMonitoreando = true;
+        ultimoRegistroTimer = new System.Threading.Timer(async _ =>
+        {
+            if (!await monitoreoSemaphore.WaitAsync(0))
+            {
+                return;
+            }
+
+            try
+            {
+                await InvokeAsync(async () =>
+                {
+                    await VerificarYActualizarUltimoRegistroOptimizado();
+                });
+            }
+            finally
+            {
+                monitoreoSemaphore.Release();
+            }
+        }, null, 0, ULTIMO_REGISTRO_INTERVAL);
+    }
+
+    private async Task ProcesarNuevoRegistro((string Codigo, string Scandos, int Estado) registro)
+    {
+        ultimoCodigoMonitoreo = registro.Codigo;
+        ultimoScandosMonitoreo = registro.Scandos;
+
+        ultimoCodigoTabla = registro.Codigo;
+        ultimoScandosTabla = registro.Scandos;
+        ultimoEstadoTabla = registro.Estado;
+
+        Console.WriteLine($"NUEVO registro procesado - Código: {ultimoCodigoTabla}, Scandos: {ultimoScandosTabla}, Estado: {ultimoEstadoTabla}");
+
+        mostrarEsperandoSegundoEscaneo = !string.IsNullOrEmpty(ultimoCodigoTabla) && 
+                                       string.IsNullOrEmpty(ultimoScandosTabla);
+
+        if (ultimoEstadoTabla == 2)
+        {
+            mostrarMensajeNoCoincide = false;
+            mostrarEsperandoSegundoEscaneo = false;
+
+            bool esValido = await ValidarLineaCodigo(ultimoCodigoTabla, true);
+            if (esValido)
+            {
+                await VerificarMultiplesLineas(ultimoCodigoTabla);
+                await BuscarDocumentosLocalesConCodigo(ultimoCodigoTabla);
+            }
+        }
+        else
+        {
+            mostrarMensajeNoCoincide = true;
+            documentosLocales = new List<DocumentoLocal>();
+            documentoSeleccionado = null;
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task VerificarMultiplesLineas(string codigo)
+    {
+        try
+        {
+            registrosMultiples.Clear();
+
+            var validoLinea1 = await CodigoBarrasRepo.ValidarCodigoPerteneceALinea(codigo, "1");
+            if (validoLinea1)
+            {
+                registrosMultiples.Add((codigo, "", 0, 1));
+            }
+
+            var validoLinea2 = await CodigoBarrasRepo.ValidarCodigoPerteneceALinea(codigo, "2");
+            if (validoLinea2)
+            {
+                registrosMultiples.Add((codigo, "", 0, 2));
+            }
+
+            codigoActualMultiplesRegistros = codigo;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error al verificar múltiples líneas: {ex.Message}");
+        }
+    }
+
+    private async Task VerificarYActualizarUltimoRegistroOptimizado()
+    {
+        if (estaProcesandoMonitoreo) return;
+
+        estaProcesandoMonitoreo = true;
+
+        try
+        {
+            var cambios = await CodigoBarrasRepo.VerificarCambiosEnUltimoRegistro(ultimoCodigoMonitoreo, ultimoScandosMonitoreo);
+
+            if (cambios.HayCambios)
+            {
+                var ultimoRegistro = await CodigoBarrasRepo.ObtenerUltimoRegistroCompleto();
+
+                if (!string.IsNullOrEmpty(ultimoRegistro.Codigo))
+                {
+                    if (ultimoRegistro.Codigo == codigoActualMultiplesRegistros)
+                    {
+                        await VerificarMultiplesLineas(ultimoRegistro.Codigo);
+                    }
+                    else
+                    {
+                        await VerificarMultiplesLineas(ultimoRegistro.Codigo);
+                    }
+                    await ProcesarNuevoRegistro(ultimoRegistro);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error en monitoreo optimizado: {ex.Message}");
+        }
+        finally
+        {
+            estaProcesandoMonitoreo = false;
+        }
+    }
+
+    private void DetenerMonitoreoUltimoRegistro()
+    {
+        estaMonitoreando = false;
+        ultimoRegistroTimer?.Dispose();
+        ultimoRegistroTimer = null;
+    }
+
+    private void StartInputClearTimer()
+    {
+        inputClearTimer?.Dispose();
+        inputClearTimer = new System.Threading.Timer(async _ =>
+        {
+            await InvokeAsync(() =>
+            {
+                if (!string.IsNullOrEmpty(scannedBarcode))
+                {
+                    Console.WriteLine($"Auto-clearing input after {INPUT_CLEAR_DELAY / 1000} seconds");
+                    scannedBarcode = "";
+                    StateHasChanged();
+                    JSRuntime.InvokeVoidAsync("focusScannerInput");
+                }
+            });
+        }, null, INPUT_CLEAR_DELAY, System.Threading.Timeout.Infinite);
+    }
+
+    private void StopInputClearTimer()
+    {
+        inputClearTimer?.Dispose();
+        inputClearTimer = null;
+    }
+
+    private async Task BuscarDocumentosLocales()
+    {
+        if (string.IsNullOrEmpty(scannedBarcode)) return;
+        bool esValido = await ValidarLineaCodigo(scannedBarcode);
+        if (!esValido) return;
+
+        await CerrarModalCompletamente();
+        StopInputClearTimer();
+
+        mostrarMensajeSinDocumentos = false;
+        documentosLocales = new List<DocumentoLocal>();
+        documentoSeleccionado = null;
+
+        string codigoBuscado = scannedBarcode;
+        scannedBarcode = "";
+        await JSRuntime.InvokeVoidAsync("focusScannerInput");
+
+        await CargarDocumentosSinRegistrar(codigoBuscado);
+
+        if (documentosLocales.Any())
+        {
+            await CodigoBarrasRepo.RegistrarEscaneo(codigoBuscado, "Escáner web", "Estación", "Usuario");
+        }
+
+        historialEscaneos = await CodigoBarrasRepo.ObtenerHistorialReciente();
+
+        if (!documentosLocales.Any())
+        {
+            mostrarMensajeSinDocumentos = true;
+            lastScannedBarcode = codigoBuscado;
+        }
+        else
+        {
+            lastScannedBarcode = codigoBuscado;
+            await AbrirDocumentosEspecificacionEmpaque();
+        }
+
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                var isPdfJsLoaded = await JSRuntime.InvokeAsync<bool>("eval",
+                    "typeof pdfjsLib !== 'undefined' && typeof pdfjsLib.GlobalWorkerOptions !== 'undefined'");
+
+                if (isPdfJsLoaded)
+                {
+                    await JSRuntime.InvokeVoidAsync("inicializarPDFJS");
+                }
+                else
+                {
+                    await JSRuntime.InvokeVoidAsync("eval",
+                        "if (typeof inicializarPDFJS === 'undefined') {" +
+                        "   const script = document.createElement('script');" +
+                        "   script.src = '/js/pdf-viewer.js';" +
+                        "   script.onload = function() { console.log('PDF viewer script loaded'); inicializarPDFJS(); };" +
+                        "   document.head.appendChild(script);" +
+                        "} else {" +
+                        "   inicializarPDFJS();" +
+                        "}");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error al inicializar PDF.js: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task AbrirDocumentosEspecificacionEmpaque()
+    {
+        if (documentosLocales == null || !documentosLocales.Any()) return;
+
+        var docsEspecificacion = documentosLocales
+            .Where(d => d.CategoriaNombre?.Equals("HOJA DE ESPECIFICACION DE EMPAQUE", StringComparison.OrdinalIgnoreCase) ?? false)
+            .OrderBy(d => d.NombreArchivo)
+            .ToList();
+
+        if (docsEspecificacion.Any())
+        {
+            await Task.Delay(100);
+            await abrirPreview(docsEspecificacion.First());
+        }
+    }
+
+    private bool EsPDF(DocumentoLocal doc)
+    {
+        return doc.TipoArchivo.Equals("pdf", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool EsImagen(DocumentoLocal doc)
+    {
+        var extensionesImagen = new[] { "jpg", "jpeg", "png", "gif" };
+        return extensionesImagen.Contains(doc.TipoArchivo.ToLower());
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (!Directory.Exists(rutaBaseDocumentos))
+            {
+                Directory.CreateDirectory(rutaBaseDocumentos);
+            }
+
+            historialEscaneos = await CodigoBarrasRepo.ObtenerHistorialReciente();
+
+            if (!string.IsNullOrEmpty(scannedBarcode))
+            {
+                var directorioCodigo = Path.Combine(rutaBaseDocumentos, scannedBarcode);
+                if (!Directory.Exists(directorioCodigo))
+                {
+                    Directory.CreateDirectory(directorioCodigo);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("console.error", $"Error al inicializar carpetas: {ex.Message}");
+        }
+    }
+
+    private async Task HandleBarcodeInput(ChangeEventArgs e)
+    {
+        var input = e.Value?.ToString();
+
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            StopInputClearTimer();
+            lastProcessedBarcode = "";
+            ClearSearch();
+            return;
+        }
+
+        scannedBarcode = input;
+        StartInputClearTimer();
+
+        if (input.Contains("\n") || input.Contains("\r"))
+        {
+            var barcode = input.TrimEnd('\r', '\n');
+            await ProcessBarcodeImmediately(barcode);
+        }
+        else if (input.Length >= 3)
+        {
+            ResetSearchTimer();
+        }
+    }
+
+    public void Dispose()
+    {
+        inputClearTimer?.Dispose();
+        searchTimer?.Dispose();
+        ultimoRegistroTimer?.Dispose();
+        monitoreoSemaphore?.Dispose();
+    }
+
+    private void ResetSearchTimer()
+    {
+        searchTimer?.Dispose();
+        searchTimer = new System.Threading.Timer(async _ =>
+        {
+            await InvokeAsync(async () =>
+            {
+                if (string.IsNullOrEmpty(scannedBarcode))
+                    return;
+
+                string codigoBuscado = scannedBarcode;
+                scannedBarcode = "";
+                await JSRuntime.InvokeVoidAsync("focusScannerInput");
+
+                await BuscarDocumentosLocalesConCodigo(codigoBuscado);
+                StateHasChanged();
+            });
+        }, null, 500, System.Threading.Timeout.Infinite);
+    }
+
+    private async Task BuscarDocumentosLocalesConCodigo(string codigo)
+    {
+        bool esValido = await ValidarLineaCodigo(codigo);
+        if (!esValido) return;
+
+        await CerrarModalCompletamente();
+
+        mostrarMensajeSinDocumentos = false;
+        documentosLocales = new List<DocumentoLocal>();
+        documentoSeleccionado = null;
+
+        await CargarDocumentosSinRegistrar(codigo);
+
+        if (documentosLocales.Any())
+        {
+            await CodigoBarrasRepo.RegistrarEscaneo(codigo, "Escáner web", "Estación", "Usuario");
+        }
+
+        historialEscaneos = await CodigoBarrasRepo.ObtenerHistorialReciente();
+
+        if (!documentosLocales.Any())
+        {
+            mostrarMensajeSinDocumentos = true;
+            lastScannedBarcode = codigo;
+        }
+        else
+        {
+            lastScannedBarcode = codigo;
+            await AbrirDocumentosEspecificacionEmpaque();
+        }
+    }
+
+    private async Task ProcessBarcodeImmediately(string barcode)
+    {
+        bool esValido = await ValidarLineaCodigo(barcode);
+        if (!esValido) return;
+
+        string codigoBuscado = barcode;
+        scannedBarcode = "";
+        await JSRuntime.InvokeVoidAsync("focusScannerInput");
+
+        await BuscarDocumentosLocalesConCodigo(codigoBuscado);
+        StateHasChanged();
+    }
+
+    private async Task CargarDocumentosSinRegistrar(string codigo)
+    {
+        try
+        {
+
+            var documentosDB = await CodigoBarrasRepo.ObtenerDocumentosPorCodigo(codigo);
+            if (BuscarEnAmbasLineas)
+            {
+                documentosLocales = documentosDB
+                   .Where(d => File.Exists(d.FilePath))
+                   .Select(d => new DocumentoLocal
+                       {
+                           CodigoBarras = codigo,
+                           NombreArchivo = d.Title ?? Path.GetFileName(d.FilePath),
+                           RutaCompleta = d.FilePath,
+                           TipoArchivo = d.TipoDocumento ?? Path.GetExtension(d.FilePath)?.TrimStart('.') ?? "desconocido",
+                           Descripcion = d.Description ?? "Sin descripción",
+                           TamanioBytes = new FileInfo(d.FilePath).Length,
+                           FechaModificacion = File.GetLastWriteTime(d.FilePath),
+                           CategoriaId = d.CategoriaId,
+                           CategoriaNombre = d.CategoriaNombre ?? "Sin categoría",
+                           LineaAsociada = d.Linea
+                       })
+                   .ToList();
+            }
+            else
+            {
+                documentosLocales = documentosDB
+                    .Where(d => File.Exists(d.FilePath) && d.Linea == LineaSeleccionada)
+                    .Select(d => new DocumentoLocal
+                        {
+                            CodigoBarras = codigo,
+                            NombreArchivo = d.Title ?? Path.GetFileName(d.FilePath),
+                            RutaCompleta = d.FilePath,
+                            TipoArchivo = d.TipoDocumento ?? Path.GetExtension(d.FilePath)?.TrimStart('.') ?? "desconocido",
+                            Descripcion = d.Description ?? "Sin descripción",
+                            TamanioBytes = new FileInfo(d.FilePath).Length,
+                            FechaModificacion = File.GetLastWriteTime(d.FilePath),
+                            CategoriaId = d.CategoriaId,
+                            CategoriaNombre = d.CategoriaNombre ?? "Sin categoría",
+                            LineaAsociada = d.Linea
+                        })
+                    .ToList();
+            }
+            lastScannedBarcode = codigo;
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("console.error", $"Error al cargar documentos: {ex.Message}");
+            documentosLocales = new List<DocumentoLocal>();
+        }
+    }
+
+    private void AlternarCategoria(string categoria)
+    {
+        if (categoria.Equals("HOJA DE ESPECIFICACION DE EMPAQUE", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (categoriasExpandidas.ContainsKey(categoria))
+        {
+            categoriasExpandidas[categoria] = !categoriasExpandidas[categoria];
+        }
+        else
+        {
+            categoriasExpandidas[categoria] = true;
+        }
+        StateHasChanged();
+    }
+
+    private bool CategoriaExpandida(string categoria)
+    {
+        if (categoria.Equals("HOJA DE ESPECIFICACION DE EMPAQUE", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (categoriasExpandidas.TryGetValue(categoria, out bool estado))
+        {
+            return estado;
+        }
+        return false;
+    }
+
+    private async Task CargarDesdeHistorial(string codigo)
+    {
+        scannedBarcode = "";
+        await JSRuntime.InvokeVoidAsync("focusScannerInput");
+        lastScannedBarcode = codigo;
+
+        await JSRuntime.InvokeVoidAsync("generateBarcode", barcodeImageId, codigo);
+
+        documentoSeleccionado = null;
+        mostrarMensajeSinDocumentos = false;
+        modalEstaAbierto = false;
+
+        await CargarDocumentosSinRegistrar(codigo);
+
+        if (!documentosLocales.Any())
+        {
+            mostrarMensajeSinDocumentos = true;
+        }
+        else
+        {
+            await AbrirDocumentosEspecificacionEmpaque();
+        }
+
+        StateHasChanged();
+    }
+
+    private void ResetearCamposTabla()
+    {
+        ultimoCodigoTabla = string.Empty;
+        ultimoScandosTabla = string.Empty;
+        ultimoEstadoTabla = 0;
+        mostrarMensajeNoCoincide = false;
+        mostrarEsperandoSegundoEscaneo = false;
+        ultimoCodigoMonitoreo = string.Empty;
+        registrosMultiples.Clear();
+        codigoActualMultiplesRegistros = string.Empty;
+    }
+
+    private void ClearSearch()
+    {
+        StopInputClearTimer();
+        lastScannedBarcode = string.Empty;
+        documentosLocales = new List<DocumentoLocal>();
+        documentoSeleccionado = null;
+        scannedBarcode = string.Empty;
+        lastProcessedBarcode = string.Empty;
+        mostrarMensajeSinDocumentos = false;
+        mostrarErrorLinea = false;
+        codigoLineaInvalida = string.Empty;
+
+        ResetearCamposTabla();
+
+        StateHasChanged();
+        JSRuntime.InvokeVoidAsync("focusScannerInput");
+    }
+
+    private void SeleccionarDocumento(DocumentoLocal doc)
+    {
+        documentoSeleccionado = doc;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void ModalCerrado()
+    {
+        modalEstaAbierto = false;
+        StateHasChanged();
+    }
+
+    private async Task abrirPreview(DocumentoLocal doc)
+    {
+        try
+        {
+            Console.WriteLine($"Abriendo preview: {doc.NombreArchivo}");
+
+            await CerrarModalCompletamente();
+            await Task.Delay(300);
+
+            if (File.Exists(doc.RutaCompleta))
+            {
+                byte[] fileBytes = await File.ReadAllBytesAsync(doc.RutaCompleta);
+                string base64 = Convert.ToBase64String(fileBytes);
+                Console.WriteLine($"Archivo leído: {fileBytes.Length} bytes");
+
+                await JSRuntime.InvokeVoidAsync("setDocumentTitle", doc.NombreArchivo);
+                await JSRuntime.InvokeVoidAsync("setDocumentCategory", doc.CategoriaNombre);
+
+                if (EsPDF(doc))
+                {
+                    string dataUrl = $"data:application/pdf;base64,{base64}";
+                    Console.WriteLine($"Intentando mostrar PDF");
+
+                    await JSRuntime.InvokeVoidAsync("mostrarPDFEnModal", dataUrl);
+                }
+                else if (EsImagen(doc))
+                {
+                    string mimeType = $"image/{Path.GetExtension(doc.RutaCompleta).TrimStart('.')}";
+                    string dataUrl = $"data:{mimeType};base64,{base64}";
+                    await JSRuntime.InvokeVoidAsync("mostrarImagenEnModal", dataUrl);
+                }
+
+                await Task.Delay(100);
+                await JSRuntime.InvokeVoidAsync("eval",
+                    "new bootstrap.Modal(document.getElementById('pdfPreviewModal')).show();");
+
+                modalEstaAbierto = true;
+                documentoSeleccionadoModal = doc;
+
+                Console.WriteLine("Modal abierto exitosamente");
+            }
+            else
+            {
+                Console.WriteLine($"Archivo no existe: {doc.RutaCompleta}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error al abrir preview: {ex.Message}");
+        }
+    }
+
+    private async Task CerrarModalCompletamente()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("cerrarModalCompletamente");
+            await Task.Delay(50);
+
+            modalEstaAbierto = false;
+            documentoSeleccionadoModal = null;
+
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("console.error", $"Error al cerrar modal: {ex.Message}");
+        }
+    }
+
+    private RenderFragment MostrarAlertaErrorLinea() => builder =>
+    {
+        if (mostrarErrorLinea && !BuscarEnAmbasLineas)
+        {
+            builder.OpenElement(0, "div");
+            builder.AddAttribute(1, "class", "alert alert-danger validation-alert mt-3");
+            builder.AddAttribute(2, "role", "alert");
+
+            builder.OpenElement(3, "div");
+            builder.AddAttribute(4, "class", "d-flex align-items-center");
+
+            builder.OpenElement(5, "i");
+            builder.AddAttribute(6, "class", "fas fa-exclamation-triangle me-2");
+            builder.CloseElement();
+
+            builder.OpenElement(7, "span");
+            builder.AddContent(8, mensajeErrorLinea);
+            builder.CloseElement();
+
+            builder.CloseElement();
+
+            builder.OpenElement(9, "small");
+            builder.AddAttribute(10, "class", "text-muted d-block mt-1");
+            builder.AddContent(11, "Active 'Buscar en ambas líneas' para ignorar esta validación.");
+            builder.CloseElement();
+
+            builder.CloseElement();
+        }
+    };
+
+    private string GetFileIconClass(DocumentoLocal doc)
+    {
+        return doc.TipoArchivo.ToLower() switch
+        {
+            "pdf" => "fas fa-file-pdf text-danger",
+            "doc" or "docx" => "fas fa-file-word text-primary",
+            "xls" or "xlsx" => "fas fa-file-excel text-success",
+            "jpg" or "jpeg" or "png" or "gif" => "fas fa-file-image text-warning",
+            _ => "fas fa-file text-secondary"
+        };
+    }
+}

@@ -31,6 +31,7 @@
     }
 </style>
 
+
 <EditForm EditContext="@editContext" OnValidSubmit="HandleOnValidSubmit" novalidate>
     <DataAnnotationsValidator />
     <div class="login-container" style="display: flex; justify-content: center; align-items: center; height: 100vh;">
@@ -51,7 +52,21 @@
 
             <div class="mb-3">
                 <label for="password" class="form-label">Contraseña</label>
-                <InputText id="password" class="form-control" type="password" @bind-Value="user.Password" />
+                <div class="password-input-group">
+                    <input id="password" class="form-control"
+                           type="@(showPassword ? "text" : "password")"
+                           @bind="user.Password"
+                           @bind:event="oninput" />
+                    <!-- Checkbox para mostrar/ocultar contraseña -->
+                    <div class="form-check mt-2">
+                        <input class="form-check-input" type="checkbox"
+                               id="showPasswordCheckbox"
+                               @bind="showPassword" />
+                        <label class="form-check-label" for="showPasswordCheckbox">
+                            Mostrar contraseña
+                        </label>
+                    </div>
+                </div>
                 <ValidationMessage For="@(() => user.Password)" />
             </div>
 
@@ -72,6 +87,8 @@
             }
             <div class="d-grid gap-2">
                 <button type="submit" class="btn btn-primary">Iniciar sesión</button>
+                <br />
+                <h6>v-2.0.60.0</h6>
             </div>
         </div>
     </div>
@@ -79,3 +96,5 @@
 
 <!-- Imagen pequeña en la esquina inferior izquierda -->
 <img src="DIMI.Jpg" alt="Imagen inferior izquierda" class="bottom-left-image" />
+
+

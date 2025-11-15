@@ -88,3 +88,50 @@ h1:focus {
         padding-left: env(safe-area-inset-left);
     }
 }
+.activo {
+    background-color: orange;
+    color: white;
+}
+
+/* Estilos para el contenedor del logo */
+.logo-container {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 1000; /* Asegura que el logo esté por encima de otros elementos */
+}
+
+/* Estilos para la imagen del logo */
+.logo {
+    width: 10px; /* Ajusta el tamaño del logo según sea necesario */
+    height: auto;
+}
+/* Estilos para la luz de conexión */
+.connection-light {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    margin-right: 10px;
+    animation: blink 1s infinite;
+}
+
+/* Animación de parpadeo */
+@keyframes blink {
+    0%, 100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.3;
+    }
+}
+
+/* Color para estado conectado */
+.connection-light.connected {
+    background-color: green;
+}
+
+/* Color para estado desconectado */
+.connection-light.disconnected {
+    background-color: red;
+}

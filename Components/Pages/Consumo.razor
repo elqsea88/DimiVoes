@@ -1,0 +1,485 @@
+﻿@page "/Consumos"
+@using ZXing
+@using DimiVoestalpine.Repositories
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Reportes de Producción</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .contenedor {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Columna del menú (25%) */
+        #uno {
+            flex: 0 0 25%;
+            background-color: #2c3e50;
+            color: white;
+            padding: 10px 0;
+            overflow-y: auto;
+        }
+
+        .menu-principal {
+            list-style: none;
+        }
+
+        .menu-item {
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .menu-titulo {
+            padding: 15px 25px;
+            border-bottom: 1px solid #34495e;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+            .menu-titulo:hover {
+                background-color: #34495e;
+            }
+
+        .submenu {
+            list-style: none;
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+            background-color: #1a2634;
+        }
+
+            .submenu.abierto {
+                max-height: 200px;
+            }
+
+        .submenu-item {
+            padding: 12px 20px 12px 40px;
+            border-bottom: 1px solid #253341;
+            cursor: pointer;
+        }
+
+            .submenu-item:hover {
+                background-color: #34495e;
+                padding-left: 45px;
+            }
+
+        .flecha {
+            transition: transform 0.3s;
+        }
+
+            .flecha.abierta {
+                transform: rotate(90deg);
+            }
+
+        /* Columna del formulario (75%) */
+        #dos {
+            flex: 1;
+            padding: 30px;
+            background-color: #f5f5f5;
+            overflow-y: auto;
+        }
+
+        .formulario {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            display: none;
+        }
+
+            .formulario.visible {
+                display: block;
+            }
+
+        .seccion-formulario {
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .titulo-seccion {
+            color: #2c3e50;
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+            padding-bottom: 5px;
+            border-bottom: 2px solid #2c3e50;
+        }
+
+        .grupo-formulario {
+            margin-bottom: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+
+        .campo-formulario {
+            flex: 1;
+            min-width: 200px;
+        }
+
+            .campo-formulario label {
+                display: block;
+                margin-bottom: 8px;
+                font-weight: bold;
+                color: #333;
+            }
+
+            .campo-formulario input,
+            .campo-formulario select,
+            .campo-formulario textarea {
+                width: 100%;
+                padding: 12px;
+                border: 1px solid #ddd;
+                border-radius: 4px;
+                font-size: 16px;
+            }
+
+            .campo-formulario textarea {
+                min-height: 120px;
+                resize: vertical;
+            }
+
+        .acciones-formulario {
+            display: flex;
+            justify-content: flex-end;
+            gap: 15px;
+            margin-top: 30px;
+        }
+
+        .boton {
+            padding: 12px 25px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.3s;
+        }
+
+        .boton-primario {
+            background-color: #2c3e50;
+            color: white;
+        }
+
+            .boton-primario:hover {
+                background-color: #34495e;
+            }
+
+        .boton-secundario {
+            background-color: #f0f0f0;
+            color: #333;
+        }
+
+            .boton-secundario:hover {
+                background-color: #e0e0e0;
+            }
+
+        .titulo-formulario-dinamico {
+            color: #2c3e50;
+            margin-bottom: 30px;
+            text-align: center;
+            font-size: 1.5rem;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #2c3e50;
+        }
+
+        .seccion-detalles {
+            display: none;
+        }
+
+            .seccion-detalles.visible {
+                display: block;
+            }
+    </style>
+</head>
+<body>
+    <div class="contenedor">
+        <!-- Columna del Menú -->
+        <div id="uno">
+            <ul class="menu-principal">
+                <li class="menu-item">
+                    <div class="menu-titulo">Archivo</div>
+                </li>
+                <li class="menu-item">
+                    <div class="menu-titulo">Acciones</div>
+                </li>
+                <li class="menu-item">
+                    <div class="menu-titulo">Herramientas</div>
+                </li>
+
+                <li class="menu-item">
+                    <div class="menu-titulo" onclick="toggleSubmenu(this)">
+                        Minerales
+                        <span class="flecha">›</span>
+                    </div>
+                    <ul class="submenu">
+                        <li class="submenu-item" onclick="mostrarFormulario('Minerales')">Reportar Minerales</li>
+                        <li class="submenu-item">Generar Batch Minerales</li>
+                    </ul>
+                </li>
+
+                <li class="menu-item">
+                    <div class="menu-titulo" onclick="toggleSubmenu(this)">
+                        Biender
+                        <span class="flecha">›</span>
+                    </div>
+                    <ul class="submenu">
+                        <li class="submenu-item" onclick="mostrarFormulario('Biender')">Reportar Biender</li>
+                        <li class="submenu-item">Generar Batch Biender</li>
+                    </ul>
+                </li>
+
+                <li class="menu-item">
+                    <div class="menu-titulo" onclick="toggleSubmenu(this)">
+                        Trefilado
+                        <span class="flecha">›</span>
+                    </div>
+                    <ul class="submenu">
+                        <li class="submenu-item" onclick="mostrarFormulario('Trefilado')">Reportar Trefilado</li>
+                        <li class="submenu-item">Generar Batch Trefilado</li>
+                    </ul>
+                </li>
+
+                <li class="menu-item">
+                    <div class="menu-titulo" onclick="toggleSubmenu(this)">
+                        Empaque
+                        <span class="flecha">›</span>
+                    </div>
+                    <ul class="submenu">
+                        <li class="submenu-item" onclick="mostrarFormulario('Empaque')">Reportar Empaque</li>
+                        <li class="submenu-item">Generar Batch Empaque</li>
+                    </ul>
+                </li>
+
+                <li class="menu-item">
+                    <div class="menu-titulo" onclick="toggleSubmenu(this)">
+                        Despabilado
+                        <span class="flecha">›</span>
+                    </div>
+                    <ul class="submenu">
+                        <li class="submenu-item" onclick="mostrarFormulario('Despabilado')">Reportar Despabilado</li>
+                        <li class="submenu-item">Generar Batch Despabilado</li>
+                    </ul>
+                </li>
+
+                <li class="menu-item">
+                    <div class="menu-titulo" onclick="toggleSubmenu(this)">
+                        PT
+                        <span class="flecha">›</span>
+                    </div>
+                    <ul class="submenu">
+                        <li class="submenu-item" onclick="mostrarFormulario('PT')">Reportar PT</li>
+                        <li class="submenu-item">Generar Batch PT</li>
+                    </ul>
+                </li>
+            </ul>
+        </div>
+
+        <!-- Columna del Formulario -->
+        <div id="dos">
+            <div class="formulario" id="formulario-reporte">
+                <h2 class="titulo-formulario-dinamico" id="titulo-formulario">Reporte de Producción</h2>
+
+                <!-- Primera sección: Datos de Producción -->
+                <div class="seccion-formulario">
+                    <h3 class="titulo-seccion">Datos de Producción</h3>
+                    <div class="grupo-formulario">
+                        <div class="campo-formulario">
+                            <label for="turno">Turno:</label>
+                            <select id="turno" name="turno">
+                                <option value="">Seleccione turno</option>
+                                <option value="1">Turno 1 (6:00 - 14:00)</option>
+                                <option value="2">Turno 2 (14:00 - 22:00)</option>
+                                <option value="3">Turno 3 (22:00 - 6:00)</option>
+                            </select>
+                        </div>
+
+                        <div class="campo-formulario">
+                            <label for="trefiladora">Trefiladora:</label>
+                            <select id="trefiladora" name="trefiladora">
+                                <option value="">Seleccione máquina</option>
+                                <option value="TF-1">TF-1</option>
+                                <option value="TF-2">TF-2</option>
+                                <option value="TF-3">TF-3</option>
+                                <option value="TF-4">TF-4</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grupo-formulario">
+                        <div class="campo-formulario">
+                            <label for="numero_empleado">Número de Empleado:</label>
+                            <input type="text" id="numero_empleado" name="numero_empleado" placeholder="Ej: 12345">
+                        </div>
+
+                        <div class="campo-formulario">
+                            <label for="operador">Operador:</label>
+                            <input type="text" id="operador" name="operador" placeholder="Nombre del operador">
+                        </div>
+                    </div>
+
+                    <div class="grupo-formulario">
+                        <div class="campo-formulario">
+                            <label for="tipo_reporte">Tipo de Reporte:</label>
+                            <select id="tipo_reporte" name="tipo_reporte" onchange="manejarCambioTipoReporte(this)">
+                                <option value="">Seleccione tipo</option>
+                                <option value="consumo" id="opcion-consumo">Consumo de material</option>
+                                <option value="semi_terminado">Consumo de semi terminado</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Segunda sección: Detalles del Reporte -->
+                <div class="seccion-formulario seccion-detalles" id="seccion-detalles">
+                    <h3 class="titulo-seccion">Detalles del Reporte</h3>
+                    <div class="grupo-formulario">
+                        <div class="campo-formulario">
+                            <label for="orden">Orden:</label>
+                            <input type="text" id="orden" name="orden" placeholder="Número de orden">
+                        </div>
+
+                        <div class="campo-formulario">
+                            <label for="carga">Carga:</label>
+                            <input type="text" id="carga" name="carga" placeholder="Número de carga">
+                        </div>
+                    </div>
+
+                    <div class="grupo-formulario">
+                        <div class="campo-formulario">
+                            <label for="material">Material:</label>
+                            <input type="text" id="material" name="material" placeholder="Tipo de material">
+                        </div>
+
+                        <div class="campo-formulario">
+                            <label for="cantidad">Cantidad:</label>
+                            <input type="number" id="cantidad" name="cantidad" min="0" step="0.01" placeholder="0.00">
+                        </div>
+                    </div>
+
+                    <div class="grupo-formulario">
+                        <div class="campo-formulario">
+                            <label for="unidad">Unidad:</label>
+                            <input type="text" id="unidad" name="unidad" value="KG" readonly style="background-color: #f5f5f5; cursor: not-allowed;">
+                        </div>
+
+                        <div class="campo-formulario">
+                            <label for="fecha">Fecha:</label>
+                            <input type="date" id="fecha" name="fecha">
+                        </div>
+                    </div>
+
+                    <div class="grupo-formulario">
+                        <div class="campo-formulario">
+                            <label for="observaciones">Observaciones:</label>
+                            <textarea id="observaciones" name="observaciones" placeholder="Notas adicionales..."></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="acciones-formulario">
+                    <button type="button" class="boton boton-secundario" onclick="ocultarFormulario()">Cancelar</button>
+                    <button type="submit" class="boton boton-primario">Guardar Reporte</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Variable para almacenar el módulo seleccionado
+        let moduloSeleccionado = '';
+
+        // Función para mostrar/ocultar submenús
+        function toggleSubmenu(element) {
+            const submenu = element.parentElement.querySelector('.submenu');
+            const flecha = element.querySelector('.flecha');
+
+            submenu.classList.toggle('abierto');
+            flecha.classList.toggle('abierta');
+        }
+
+        // Función para mostrar el formulario con el título correspondiente
+        function mostrarFormulario(modulo) {
+            const formulario = document.getElementById('formulario-reporte');
+            const titulo = document.getElementById('titulo-formulario');
+            const opcionConsumo = document.getElementById('opcion-consumo');
+
+            moduloSeleccionado = modulo;
+            titulo.textContent = 'Reporte de ' + modulo;
+            opcionConsumo.textContent = 'Consumo de ' + modulo.toLowerCase();
+
+            // Resetear el formulario
+            resetearFormulario();
+
+            // Mostrar formulario y establecer fecha actual
+            formulario.classList.add('visible');
+            const hoy = new Date().toISOString().split('T')[0];
+            document.getElementById('fecha').value = hoy;
+        }
+
+        // Función para manejar el cambio en el tipo de reporte
+        function manejarCambioTipoReporte(select) {
+            const seccionDetalles = document.getElementById('seccion-detalles');
+
+            // Resetear los campos de detalles
+            resetearCamposDetalles();
+
+            if (select.value === 'consumo' || select.value === 'semi_terminado') {
+                seccionDetalles.classList.add('visible');
+
+                // Autocompletar material si es consumo
+                if (select.value === 'consumo') {
+                    document.getElementById('material').value = moduloSeleccionado;
+                }
+            } else {
+                seccionDetalles.classList.remove('visible');
+            }
+        }
+
+        // Función para resetear los campos de detalles
+        function resetearCamposDetalles() {
+            document.getElementById('orden').value = '';
+            document.getElementById('carga').value = '';
+            document.getElementById('material').value = '';
+            document.getElementById('cantidad').value = '';
+            document.getElementById('unidad').value = '';
+            document.getElementById('observaciones').value = '';
+            // resetearFormulario();
+        }
+
+        // Función para resetear todo el formulario
+        function resetearFormulario() {
+            document.getElementById('turno').value = '';
+            document.getElementById('trefiladora').value = '';
+            document.getElementById('numero_empleado').value = '';
+            document.getElementById('operador').value = '';
+            document.getElementById('tipo_reporte').value = '';
+            resetearCamposDetalles();
+            document.getElementById('seccion-detalles').classList.remove('visible');
+        }
+
+        // Función para ocultar el formulario
+        function ocultarFormulario() {
+            document.getElementById('formulario-reporte').classList.remove('visible');
+        }
+    </script>
+</body>
+</html>

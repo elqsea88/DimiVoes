@@ -20,6 +20,30 @@ namespace DimiVoestalpine.Repositories
             ConnectionString = connectionString;
         }
 
+        public async Task<IEnumerable<OrdenProduccion>> GetOrdenesCargadasAsync(IEnumerable<OrdenProduccion> ordenes)
+        {
+            try
+            {
+                using (var dbConn = new SqlConnection(ConnectionString))
+                {
+                    // Obtener todas las órdenes que ya están en la base de datos
+                    var ordenesExistentes = await dbConn.QueryAsync<OrdenProduccion>(
+                        "SELECT Id, Item, Less, Descripcion, KgProgramados, NoMezcla, Orden, Lote, Diametro, Seca, Binder, IsDouble FROM Orden_Produccion");
+
+                    // Filtrar las órdenes que ya están cargadas
+                    var ordenesCargadas = ordenesExistentes
+                        .Where(existente => ordenes.Any(nueva => nueva.Orden == existente.Orden && nueva.Lote == existente.Lote))
+                        .ToList();
+
+                    return ordenesCargadas;
+                }
+            }
+            catch (Exception)
+            {
+                throw;
+            }
+        }
+
         public async Task<IEnumerable<OrdenProduccion>> GetOrdenesAsync()
         {
             try
@@ -66,6 +90,19 @@ namespace DimiVoestalpine.Repositories
                 }
             }
         }
+        public async Task SaveOrdenesHistorialAsync(IEnumerable<OrdenProduccion> ordenes)
+        {
+            using (var conn = new SqlConnection(ConnectionString))
+            {
+                foreach (var orden in ordenes)
+                {
+                    var query = "INSERT INTO Ordenes_Historial (Orden, Item, Descripcion, KgProgramados, NoMezcla, Lote, Pedido, Comentario, Diametro, Seca, Binder) " +
+                                "VALUES (@Orden, @Item, @Descripcion, @KgProgramados, @NoMezcla, @Lote, @Pedido, @Comentario, @Diametro, @Seca, @Binder)";
+
+                    await conn.ExecuteAsync(query, orden);
+                }
+            }
+        }
 
         public async Task<bool> UpdateOrdenesAsync()
         {
@@ -90,9 +127,9 @@ namespace DimiVoestalpine.Repositories
             }
         }
 
-        public async Task<bool> ValidityOrdenesAsync(IEnumerable<OrdenProduccion> ordens)
+        public async Task<List<OrdenProduccion>> ValidityOrdenesAsync(IEnumerable<OrdenProduccion> ordens)
         {
-            bool result = false;
+            var ordenesCargadas = new List<OrdenProduccion>();
             using (var conn = new SqlConnection(ConnectionString))
             {
                 conn.Open();
@@ -101,16 +138,13 @@ namespace DimiVoestalpine.Repositories
                     foreach (var item in ordens)
                     {
                         string sql = "SELECT Id, Item, Less, Descripcion, KgProgramados, NoMezcla, Orden, Lote, Diametro, Seca, Binder, IsDouble FROM Orden_Produccion where Orden = @Orden and Lote = @Lote";
-                        using (var dbConn = new SqlConnection(ConnectionString))
+                        var exist = await conn.QueryFirstOrDefaultAsync<OrdenProduccion>(sql, new { Lote = item.Lote, Orden = item.Orden });
+                        if (exist != null)
                         {
-                            var exist = await dbConn.QueryFirstOrDefaultAsync<ViewTickets>(sql, new { Lote = item.Lote, Orden = item.Orden });
-                            if (exist != null)
-                            {
-                                return true;
-                            }
+                            ordenesCargadas.Add(exist);
                         }
                     }
-                    return result;
+                    return ordenesCargadas;
                 }
                 catch (Exception ex)
                 {
@@ -171,7 +205,7 @@ namespace DimiVoestalpine.Repositories
                         var query = "SELECT 1 from Fantasma where Material =@Seca";
                         var result = await dbConn.ExecuteScalarAsync<int>(query, new { Seca = item.Seca });
                         if (result == 0)
-                            lstResult.Add(new OrdenProduccion { Seca = item.Seca, Item = item.Item, Orden = item.Orden});
+                            lstResult.Add(new OrdenProduccion { Seca = item.Seca, Item = item.Item, Orden = item.Orden });
 
 
                         query = "SELECT 1 from Fantasma where Material =@Binder";
