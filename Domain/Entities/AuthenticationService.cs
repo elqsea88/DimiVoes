@@ -20,6 +20,8 @@ namespace DimiVoestalpine.Domain.Entities
         public bool Lineaempaques { get; private set; }
         public bool Registrolineaempaques { get; private set; }
         public bool Consumos { get; private set; }
+        public bool CargaMasiva { get; private set; }
+
         public bool HistorialEmpaques { get; private set; }
         
 
@@ -186,6 +188,8 @@ namespace DimiVoestalpine.Domain.Entities
                                 Registrolineaempaques = true;
                             else if (item.Equals("Consumos", StringComparison.OrdinalIgnoreCase))
                                 Consumos = true;
+                            else if (item.Equals("CargaMasiva", StringComparison.OrdinalIgnoreCase))
+                                CargaMasiva = true;
                         }
 
                         // LOG FINAL

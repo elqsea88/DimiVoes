@@ -170,15 +170,15 @@
         width: 100%;
     }
 
-    .file-input-wrapper input[type=file] {
-        position: absolute;
-        left: 0;
-        top: 0;
-        opacity: 0;
-        width: 100%;
-        height: 100%;
-        cursor: pointer;
-    }
+        .file-input-wrapper input[type=file] {
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
 
     .file-input-label {
         display: block;
@@ -219,95 +219,9 @@
         }
     };
 
-    window.pdfDoc = null;
-    window.pageNum = 1;
-    window.pageRendering = false;
-    window.pageNumPending = null;
-    window.pdfNavigationBlocked = false;
-
-    function inicializarModalFunctions() {
-        console.log("Inicializando funciones del modal...");
-
-        window.mostrarPDFEnModal = function(base64Data) {
-            console.log("Mostrando PDF en modal");
-            const pdfViewer = document.getElementById('pdfViewerContainer');
-            const imageViewer = document.getElementById('imageViewerContainer');
-            const pdfNavigation = document.getElementById('pdfNavigation');
-
-            if (pdfViewer) pdfViewer.style.display = 'block';
-            if (imageViewer) imageViewer.style.display = 'none';
-            if (pdfNavigation) pdfNavigation.style.display = 'flex';
-
-            const canvas = document.getElementById('pdfCanvas');
-            if (canvas) {
-                const ctx = canvas.getContext('2d');
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-            }
-
-            if (window.pdfDoc) {
-                window.pdfDoc.destroy();
-                window.pdfDoc = null;
-            }
-
-            if (typeof pdfjsLib !== 'undefined') {
-                const loadingTask = pdfjsLib.getDocument(base64Data);
-                loadingTask.promise.then(pdf => {
-                    window.pdfDoc = pdf;
-                    window.pageNum = 1;
-                    window.pageRendering = false;
-                    window.pageNumPending = null;
-                    window.pdfNavigationBlocked = false;
-                    renderPage(1);
-                }).catch(error => {
-                    console.error("Error cargando PDF:", error);
-                });
-            }
-        };
-
-        window.mostrarImagenEnModal = function(base64Data) {
-            console.log("Mostrando imagen en modal");
-            const pdfViewer = document.getElementById('pdfViewerContainer');
-            const imageViewer = document.getElementById('imageViewerContainer');
-            const pdfNavigation = document.getElementById('pdfNavigation');
-
-            if (pdfViewer) pdfViewer.style.display = 'none';
-            if (imageViewer) imageViewer.style.display = 'block';
-            if (pdfNavigation) pdfNavigation.style.display = 'none';
-
-            const imgPreview = document.getElementById('imagePreview');
-            if (imgPreview) {
-                imgPreview.src = base64Data;
-                imgPreview.onload = function() {
-                    console.log("Imagen cargada correctamente");
-                };
-            }
-        };
-
-        window.setDocumentTitle = function(title) {
-            console.log("Estableciendo título:", title);
-            const titleElement = document.getElementById('pdfPreviewModalLabel');
-            if (titleElement) {
-                titleElement.textContent = title;
-            }
-        };
-
-        window.setDocumentCategory = function(category) {
-            console.log("Estableciendo categoría:", category);
-            const categoryElement = document.getElementById('documentCategory');
-            const categoryBadge = document.getElementById('documentCategoryBadge');
-
-            if (categoryElement) {
-                categoryElement.textContent = category || 'Sin categoría';
-            }
-
-            if (categoryBadge) {
-                if (category && category.toUpperCase().includes('EMPAQUE')) {
-                    categoryBadge.className = 'badge bg-warning';
-                } else {
-                    categoryBadge.className = 'badge bg-info';
-                }
-            }
-        };
+    // La lógica del visor PDF (mostrarPDFEnModal, navegación, cerrarModalCompletamente, etc.)
+    // se implementa en wwwroot/js/pdf-viewer.js a través de inicializarPDFJS.
+    // Aquí solo definimos utilidades generales usadas desde C#.
 
     window.descargarArchivo = function (nombreArchivo, base64Data, mimeType) {
         const byteCharacters = atob(base64Data);
@@ -343,193 +257,8 @@
         };
         reader.readAsDataURL(file);
     };
-
-        function renderPage(num) {
-            if (!window.pdfDoc || window.pdfNavigationBlocked) return;
-          
-            window.pageRendering = true;
-            window.pdfNavigationBlocked = true;
-
-            window.pdfDoc.getPage(num).then(page => {
-                const canvas = document.getElementById('pdfCanvas');
-                if (!canvas) {
-                    window.pageRendering = false;
-                    window.pdfNavigationBlocked = false;
-                    return;
-                }
-
-                const ctx = canvas.getContext('2d');
-              
-                const viewport = page.getViewport({ scale: 1.0, rotation: 0 });
-              
-                const container = document.getElementById('pdfViewerContainer');
-                const containerWidth = container.clientWidth - 40;
-                const containerHeight = container.clientHeight - 40;
-              
-                const scaleX = containerWidth / viewport.width;
-                const scaleY = containerHeight / viewport.height;
-                const scale = Math.min(scaleX, scaleY, 2.0);
-              
-                const scaledViewport = page.getViewport({ scale: scale, rotation: 0 });
-
-                canvas.height = scaledViewport.height;
-                canvas.width = scaledViewport.width;
-
-                const renderContext = {
-                    canvasContext: ctx,
-                    viewport: scaledViewport
-                };
-
-                const renderTask = page.render(renderContext);
-              
-                renderTask.promise.then(() => {
-                    window.pageRendering = false;
-                    window.pdfNavigationBlocked = false;
-                  
-                    if (window.pageNumPending !== null) {
-                        const pendingNum = window.pageNumPending;
-                        window.pageNumPending = null;
-                        renderPage(pendingNum);
-                    }
-                  
-                    const pageInfo = document.getElementById('pageInfo');
-                    if (pageInfo) {
-                        pageInfo.textContent = `Página ${num} de ${window.pdfDoc.numPages}`;
-                    }
-
-                    const prevBtn = document.getElementById('prevPage');
-                    const nextBtn = document.getElementById('nextPage');
-                    if (prevBtn) prevBtn.disabled = num <= 1;
-                    if (nextBtn) nextBtn.disabled = num >= window.pdfDoc.numPages;
-                }).catch(error => {
-                    console.error("Error renderizando página:", error);
-                    window.pageRendering = false;
-                    window.pdfNavigationBlocked = false;
-                });
-            }).catch(error => {
-                console.error("Error obteniendo página:", error);
-                window.pageRendering = false;
-                window.pdfNavigationBlocked = false;
-            });
-        }
-
-        function queueRenderPage(num) {
-            if (window.pageRendering || window.pdfNavigationBlocked) {
-                window.pageNumPending = num;
-            } else {
-                renderPage(num);
-            }
-        }
-
-        function navigatePage(direction) {
-            if (window.pdfNavigationBlocked || !window.pdfDoc) return;
-            
-            const newPageNum = window.pageNum + direction;
-            
-            if (newPageNum >= 1 && newPageNum <= window.pdfDoc.numPages) {
-                window.pageNum = newPageNum;
-                queueRenderPage(window.pageNum);
-            }
-        }
-
-        const prevBtn = document.getElementById('prevPage');
-        const nextBtn = document.getElementById('nextPage');
-
-        if (prevBtn) {
-            prevBtn.replaceWith(prevBtn.cloneNode(true));
-            const newPrevBtn = document.getElementById('prevPage');
-            newPrevBtn.addEventListener('click', () => {
-                navigatePage(-1);
-            });
-        }
-
-        if (nextBtn) {
-            nextBtn.replaceWith(nextBtn.cloneNode(true));
-            const newNextBtn = document.getElementById('nextPage');
-            newNextBtn.addEventListener('click', () => {
-                navigatePage(1);
-            });
-        }
-
-        const modal = document.getElementById('pdfPreviewModal');
-        if (modal) {
-            modal.addEventListener('hidden.bs.modal', function() {
-                console.log("Modal cerrado");
-              
-                if (window.pdfDoc) {
-                    window.pdfDoc.destroy();
-                    window.pdfDoc = null;
-                }
-              
-                window.pageNum = 1;
-                window.pageRendering = false;
-                window.pageNumPending = null;
-                window.pdfNavigationBlocked = false;
-
-                if (typeof DotNet !== 'undefined') {
-                    DotNet.invokeMethodAsync('YourAssemblyName', 'ModalCerrado');
-                }
-
-                const categoryElement = document.getElementById('documentCategory');
-                if (categoryElement) {
-                    categoryElement.textContent = '';
-                }
-            });
-
-            modal.addEventListener('shown.bs.modal', function() {
-                console.log("Modal abierto");
-            });
-        }
-    }
-
-    window.cerrarModalCompletamente = function() {
-        console.log("Cerrando modal completamente");
-        const modalElement = document.getElementById('pdfPreviewModal');
-        if (modalElement) {
-            const modalInstance = bootstrap.Modal.getInstance(modalElement);
-            if (modalInstance) {
-                modalInstance.hide();
-            } else {
-                new bootstrap.Modal(modalElement).hide();
-            }
-
-            if (window.pdfDoc) {
-                window.pdfDoc.destroy();
-                window.pdfDoc = null;
-            }
-          
-            window.pageNum = 1;
-            window.pageRendering = false;
-            window.pageNumPending = null;
-            window.pdfNavigationBlocked = false;
-
-            const canvas = document.getElementById('pdfCanvas');
-            if (canvas) {
-                const ctx = canvas.getContext('2d');
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-            }
-
-            const imgPreview = document.getElementById('imagePreview');
-            if (imgPreview) {
-                imgPreview.src = '';
-            }
-        }
-    };
-
-    document.addEventListener('DOMContentLoaded', function() {
-        console.log("DOM cargado, inicializando modal...");
-        if (typeof pdfjsLib !== 'undefined') {
-            inicializarModalFunctions();
-        } else {
-            console.log("pdfjsLib no está cargado aún");
-            setTimeout(inicializarModalFunctions, 1000);
-        }
-    });
-
-    if (typeof bootstrap !== 'undefined') {
-        inicializarModalFunctions();
-    }
 </script>
+         
 
 <div class="container-fluid scanner-container">
     <div class="row">
@@ -694,7 +423,7 @@
                         Seleccionar archivo para guardar
                     </label>
                 </div>
-                
+
                 @if (!string.IsNullOrEmpty(archivoSeleccionadoNombre))
                 {
                     <div class="file-preview">
@@ -708,7 +437,7 @@
                             </button>
                         </div>
                     </div>
-                    
+
                     <div class="file-actions">
                         <button class="btn btn-success btn-sm" @onclick="GuardarArchivo" disabled="@guardandoArchivo">
                             <i class="fas fa-save me-1"></i>
@@ -720,7 +449,7 @@
                         </button>
                     </div>
                 }
-                
+
                 @if (!string.IsNullOrEmpty(mensajeGuardado))
                 {
                     <div class="alert @(guardadoExitoso ? "alert-success" : "alert-danger") mt-2">
@@ -849,7 +578,7 @@
 
                         <div class="mb-4">
                             <div class="d-flex justify-content-between align-items-center mb-3 category-header
-                                             @(esEspecificacionEmpaque ? "especificacion" : "")"
+                                                     @(esEspecificacionEmpaque ? "especificacion" : "")"
                                  @onclick="() => AlternarCategoria(categoriaKey)"
                                  style="cursor: pointer;">
                                 <h5 class="mb-0">
@@ -866,7 +595,7 @@
                                     @foreach (var doc in grupo.OrderBy(d => d.NombreArchivo))
                                     {
                                         <li class="list-group-item list-group-item-action
-                                                                                    @(documentoSeleccionado?.RutaCompleta == doc.RutaCompleta ? "active" : "")"
+                                                                                                    @(documentoSeleccionado?.RutaCompleta == doc.RutaCompleta ? "active" : "")"
                                             @onclick="() => SeleccionarDocumento(doc)">
                                             <div class="d-flex justify-content-between align-items-center">
                                                 <div>
@@ -1062,8 +791,8 @@
     {
         try
         {
-            await JSRuntime.InvokeVoidAsync("leerArchivoComoBase64", 
-                e.Value, 
+            await JSRuntime.InvokeVoidAsync("leerArchivoComoBase64",
+                e.Value,
                 DotNetObjectReference.Create(this));
         }
         catch (Exception ex)
@@ -1242,8 +971,9 @@
     {
         try
         {
-            await CodigoBarrasRepo.EliminarUltimoRegistro();
-            Console.WriteLine("Último registro eliminado de la tabla");
+            
+             await CodigoBarrasRepo.EliminarUltimoRegistro(LineaSeleccionada);
+             Console.WriteLine("Último registro eliminado de la tabla");
 
             ClearSearch();
 
@@ -1260,6 +990,7 @@
     {
         if (LineaSeleccionada != linea)
         {
+            ClearSearch();
             var codigoActual = lastScannedBarcode;
             var documentoActual = documentoSeleccionado;
 
@@ -1281,7 +1012,7 @@
 
                 if (documentoActual != null && documentosLocales != null)
                 {
-                    var mismoDocumento = documentosLocales.FirstOrDefault(d => 
+                    var mismoDocumento = documentosLocales.FirstOrDefault(d =>
                         d.RutaCompleta == documentoActual.RutaCompleta);
                     if (mismoDocumento != null)
                     {
@@ -1360,7 +1091,7 @@
         estaMonitoreando = true;
         ultimoRegistroTimer = new System.Threading.Timer(async _ =>
         {
-            if (!await monitoreoSemaphore.WaitAsync(0))
+            if (!await monitoreoSemaphore.WaitAsync(2))
             {
                 return;
             }
@@ -1390,7 +1121,7 @@
 
         Console.WriteLine($"NUEVO registro procesado - Código: {ultimoCodigoTabla}, Scandos: {ultimoScandosTabla}, Estado: {ultimoEstadoTabla}");
 
-        mostrarEsperandoSegundoEscaneo = !string.IsNullOrEmpty(ultimoCodigoTabla) && 
+        mostrarEsperandoSegundoEscaneo = !string.IsNullOrEmpty(ultimoCodigoTabla) &&
                                        string.IsNullOrEmpty(ultimoScandosTabla);
 
         if (ultimoEstadoTabla == 2)
@@ -1449,11 +1180,11 @@
 
         try
         {
-            var cambios = await CodigoBarrasRepo.VerificarCambiosEnUltimoRegistro(ultimoCodigoMonitoreo, ultimoScandosMonitoreo);
+            var cambios = await CodigoBarrasRepo.VerificarCambiosEnUltimoRegistro(ultimoCodigoMonitoreo, ultimoScandosMonitoreo, LineaSeleccionada);
 
             if (cambios.HayCambios)
             {
-                var ultimoRegistro = await CodigoBarrasRepo.ObtenerUltimoRegistroCompleto();
+                var ultimoRegistro = await CodigoBarrasRepo.ObtenerUltimoRegistroCompleto(LineaSeleccionada);
 
                 if (!string.IsNullOrEmpty(ultimoRegistro.Codigo))
                 {
@@ -1601,8 +1332,20 @@
 
     private bool EsPDF(DocumentoLocal doc)
     {
-        return doc.TipoArchivo.Equals("pdf", StringComparison.OrdinalIgnoreCase);
+        if (doc == null || string.IsNullOrWhiteSpace(doc.TipoArchivo))
+            return false;
+
+        var tipo = doc.TipoArchivo.Trim();
+
+        // Si trae extensión de archivo
+        if (tipo.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        // Si trae solo extensión o el content-type
+        return tipo.Equals("pdf", StringComparison.OrdinalIgnoreCase)
+            || tipo.Equals("application/pdf", StringComparison.OrdinalIgnoreCase);
     }
+
 
     private bool EsImagen(DocumentoLocal doc)
     {
@@ -1746,18 +1489,18 @@
                 documentosLocales = documentosDB
                    .Where(d => File.Exists(d.FilePath))
                    .Select(d => new DocumentoLocal
-                       {
-                           CodigoBarras = codigo,
-                           NombreArchivo = d.Title ?? Path.GetFileName(d.FilePath),
-                           RutaCompleta = d.FilePath,
-                           TipoArchivo = d.TipoDocumento ?? Path.GetExtension(d.FilePath)?.TrimStart('.') ?? "desconocido",
-                           Descripcion = d.Description ?? "Sin descripción",
-                           TamanioBytes = new FileInfo(d.FilePath).Length,
-                           FechaModificacion = File.GetLastWriteTime(d.FilePath),
-                           CategoriaId = d.CategoriaId,
-                           CategoriaNombre = d.CategoriaNombre ?? "Sin categoría",
-                           LineaAsociada = d.Linea
-                       })
+                   {
+                       CodigoBarras = codigo,
+                       NombreArchivo = d.Title ?? Path.GetFileName(d.FilePath),
+                       RutaCompleta = d.FilePath,
+                       TipoArchivo = d.TipoDocumento ?? Path.GetExtension(d.FilePath)?.TrimStart('.') ?? "desconocido",
+                       Descripcion = d.Description ?? "Sin descripción",
+                       TamanioBytes = new FileInfo(d.FilePath).Length,
+                       FechaModificacion = File.GetLastWriteTime(d.FilePath),
+                       CategoriaId = d.CategoriaId,
+                       CategoriaNombre = d.CategoriaNombre ?? "Sin categoría",
+                       LineaAsociada = d.Linea
+                   })
                    .ToList();
             }
             else
@@ -1765,18 +1508,18 @@
                 documentosLocales = documentosDB
                     .Where(d => File.Exists(d.FilePath) && d.Linea == LineaSeleccionada)
                     .Select(d => new DocumentoLocal
-                        {
-                            CodigoBarras = codigo,
-                            NombreArchivo = d.Title ?? Path.GetFileName(d.FilePath),
-                            RutaCompleta = d.FilePath,
-                            TipoArchivo = d.TipoDocumento ?? Path.GetExtension(d.FilePath)?.TrimStart('.') ?? "desconocido",
-                            Descripcion = d.Description ?? "Sin descripción",
-                            TamanioBytes = new FileInfo(d.FilePath).Length,
-                            FechaModificacion = File.GetLastWriteTime(d.FilePath),
-                            CategoriaId = d.CategoriaId,
-                            CategoriaNombre = d.CategoriaNombre ?? "Sin categoría",
-                            LineaAsociada = d.Linea
-                        })
+                    {
+                        CodigoBarras = codigo,
+                        NombreArchivo = d.Title ?? Path.GetFileName(d.FilePath),
+                        RutaCompleta = d.FilePath,
+                        TipoArchivo = d.TipoDocumento ?? Path.GetExtension(d.FilePath)?.TrimStart('.') ?? "desconocido",
+                        Descripcion = d.Description ?? "Sin descripción",
+                        TamanioBytes = new FileInfo(d.FilePath).Length,
+                        FechaModificacion = File.GetLastWriteTime(d.FilePath),
+                        CategoriaId = d.CategoriaId,
+                        CategoriaNombre = d.CategoriaNombre ?? "Sin categoría",
+                        LineaAsociada = d.Linea
+                    })
                     .ToList();
             }
             lastScannedBarcode = codigo;

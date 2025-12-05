@@ -22,6 +22,8 @@ namespace DimiVoestalpine.Domain.Entities
         public string RutaCodigoBarrasImagen { get; set; } // Aquí guardamos la ruta de la imagen generada del código de barras
         public int? CategoriaId { get; internal set; }
         public string CategoriaNombre { get; set; } // Nueva propiedad añadida
+        public int IdCB { get; set; }
+
 
     }
 

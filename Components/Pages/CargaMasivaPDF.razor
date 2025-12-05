@@ -1,47 +1,88 @@
-﻿@page "/CargaMasivaPDF"
+@page "/CargaMasivaPDF"
 @using DimiVoestalpine.Domain.Entities
 @using DimiVoestalpine.Repositories
+@using BlazorBootstrap
 
-<h3>Carga masiva de PDF por Excel</h3>
+@if (isProcessing)
+{
+    <div class="position-fixed top-0 start-0 w-100 h-100 d-flex flex-column justify-content-center align-items-center bg-dark bg-opacity-50" style="z-index: 2000;">
+        <div class="spinner-border text-light mb-3" role="status">
+            <span class="visually-hidden">Procesando...</span>
+        </div>
+        <div class="text-light fw-bold">Procesando archivo, por favor espere...</div>
+    </div>
+}
 
-<div class="mb-3">
-    <p>
-        Selecciona un archivo de Excel (.xlsx / .xls) con las columnas:
-        <strong>FilePath</strong>, <strong>Código</strong>, <strong>Nombre de Archivo</strong>,
-        <strong>Descripción</strong>, <strong>Categoría</strong>, <strong>Línea</strong>.
-    </p>
-</div>
-
-<div class="card mb-3 border-info">
-    <div class="card-body">
-        <h5 class="card-title">Plantilla de Excel</h5>
-        <p class="card-text mb-2">
-            Puedes descargar una plantilla con los encabezados correctos y un ejemplo de fila de datos:
+<div class="d-flex align-items-center mb-3">
+    <div>
+        <h3 class="mb-1">Carga masiva de PDF por Excel</h3>
+        <p class="text-muted mb-0">
+            Usa esta pantalla para registrar de una sola vez los documentos PDF a partir de un archivo de Excel.
         </p>
-        <a href="templates/CargaMasivaPDF_Template.csv" download="CargaMasivaPDF_Template.csv" class="btn btn-outline-info">
-            <i class="fas fa-file-excel me-1"></i> Descargar plantilla
-        </a>
-        <small class="text-muted d-block mt-2">
-            La plantilla es un archivo CSV compatible con Excel. Solo reemplaza o agrega filas respetando las columnas.
-        </small>
     </div>
 </div>
 
-<div class="card mb-3">
-    <div class="card-body">
-        <div class="mb-3">
-            <InputFile OnChange="OnExcelSelected" accept=".xlsx,.xls" />
+<div class="row g-3 mb-3">
+    <div class="col-lg-7">
+        <div class="card border-primary shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <strong>1. Seleccionar y procesar archivo de Excel</strong>
+            </div>
+            <div class="card-body">
+                <p class="mb-2">
+                    El Excel debe tener esta estructura:
+                </p>
+                <ul class="small text-muted mb-3">
+                    <li>Columna <strong>Articulo</strong>: código del producto.</li>
+                    <li>Fila 1: encabezados de <strong>LINEA 1, LINEA 2, ...</strong> agrupando columnas.</li>
+                    <li>Fila 2: nombres de <strong>categorías</strong> (MANUALES DE TRABAJO, AYUDAS VISUALES, etc.).</li>
+                    <li>Filas siguientes: nombre de archivo <strong>.pdf</strong> en cada columna de categoría (uno por celda como máximo).</li>
+                </ul>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Archivo de Excel</label>
+                    <InputFile @key="fileInputKey" OnChange="OnExcelSelected" accept=".xlsx,.xls" />
+                    <small class="text-muted d-block mt-1">Solo se aceptan archivos .xlsx / .xls con el formato indicado.</small>
+                </div>
+
+                <div class="d-flex flex-column flex-sm-row align-items-start align-items-sm-center gap-2">
+                    <button class="btn btn-success btn-lg" @onclick="ProcesarExcel" disabled="@(excelFile is null || isProcessing)">
+                        @if (isProcessing)
+                        {
+                            <span><i class="fas fa-spinner fa-spin me-1"></i>Procesando...</span>
+                        }
+                        else
+                        {
+                            <span><i class="fas fa-play me-1"></i>Procesar archivo</span>
+                        }
+                    </button>
+                    <small class="text-muted">
+                        Al iniciar el proceso se validará la existencia de cada PDF, la categoría y la línea.
+                    </small>
+                </div>
+            </div>
         </div>
-        <button class="btn btn-primary" @onclick="ProcesarExcel" disabled="@(excelFile is null || isProcessing)">
-            @if (isProcessing)
-            {
-                <span><i class="fas fa-spinner fa-spin me-1"></i>Procesando...</span>
-            }
-            else
-            {
-                <span><i class="fas fa-play me-1"></i>Procesar archivo</span>
-            }
-        </button>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card mb-3 border-info h-100">
+            <div class="card-header bg-light">
+                <strong>2. Descargar plantilla de ejemplo</strong>
+            </div>
+            <div class="card-body">
+                <p class="card-text mb-2">
+                    Si aún no tienes el Excel, puedes descargar una plantilla con el formato correcto y
+                    algunos ejemplos para cada línea y categoría.
+                </p>
+                <a href="templates/CargaMasivaPDF_Template.xlsx" download="CargaMasivaPDF_Template.xlsx" class="btn btn-outline-info mb-2">
+                    <i class="fas fa-file-excel me-1"></i> Descargar plantilla
+                </a>
+                <small class="text-muted d-block">
+                    Abre la plantilla en Excel, copia tus códigos en la columna <strong>Articulo</strong>, coloca el nombre de
+                    cada PDF en la categoría que corresponda y guarda el archivo antes de subirlo aquí.
+                </small>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -59,33 +100,43 @@
             Resultado de la carga (@resultados.Count fila(s))
         </div>
         <div class="card-body table-responsive">
-            <table class="table table-sm table-bordered align-middle">
-                <thead class="table-light">
-                    <tr>
-                        <th>#</th>
-                        <th>Código</th>
-                        <th>Nombre archivo</th>
-                        <th>Categoría</th>
-                        <th>Línea</th>
-                        <th>Estado</th>
-                        <th>Detalle</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var r in resultados)
-                    {
-                        <tr class="@(r.EsError ? "table-danger" : "table-success")">
-                            <td>@r.Fila</td>
-                            <td>@r.Codigo</td>
-                            <td>@r.NombreArchivo</td>
-                            <td>@r.Categoria</td>
-                            <td>@r.Linea</td>
-                            <td>@(r.EsError ? "Error" : r.Accion)</td>
-                            <td>@r.Mensaje</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <Grid TItem="CargaMasivaPDF.FilaResultado"
+                  @ref="resultadosGrid"
+                  Data="@resultados"
+                  Class="table table-sm table-hover table-bordered table-striped align-middle"
+                  HeaderRowCssClass="bg-dark text-white border-bottom-0"
+                  AllowPaging="true"
+                  AllowSorting="true"
+                  PageSize="10"
+                  PageSizeSelectorVisible="true"
+                  PageSizeSelectorItems="@(new int[] { 5,10,20,50 })"
+                  Responsive="true"
+                  RowClass="@GetRowClass">
+                <GridColumns>
+                    <GridColumn TItem="CargaMasivaPDF.FilaResultado" HeaderText="#" PropertyName="Fila" SortKeySelector="item => item.Fila">
+                        @context.Fila
+                    </GridColumn>
+                    <GridColumn TItem="CargaMasivaPDF.FilaResultado" HeaderText="Código" PropertyName="Codigo" SortKeySelector="item => item.Codigo">
+                        @context.Codigo
+                    </GridColumn>
+                    <GridColumn TItem="CargaMasivaPDF.FilaResultado" HeaderText="Nombre archivo" PropertyName="NombreArchivo" SortKeySelector="item => item.NombreArchivo">
+                        @context.NombreArchivo
+                    </GridColumn>
+                    <GridColumn TItem="CargaMasivaPDF.FilaResultado" HeaderText="Categoría" PropertyName="Categoria" SortKeySelector="item => item.Categoria">
+                        @context.Categoria
+                    </GridColumn>
+                    <GridColumn TItem="CargaMasivaPDF.FilaResultado" HeaderText="Línea" PropertyName="Linea" SortKeySelector="item => item.Linea">
+                        @context.Linea
+                    </GridColumn>
+                    <GridColumn TItem="CargaMasivaPDF.FilaResultado" HeaderText="Estado" PropertyName="Accion" SortKeySelector="item => item.Accion">
+                        @(context.EsError ? "Error" : context.Accion)
+                    </GridColumn>
+                    <GridColumn TItem="CargaMasivaPDF.FilaResultado" HeaderText="Detalle" PropertyName="Mensaje" SortKeySelector="item => item.Mensaje">
+                        @context.Mensaje
+                    </GridColumn>
+                </GridColumns>
+
+            </Grid>
         </div>
     </div>
 }

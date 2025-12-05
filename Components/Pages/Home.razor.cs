@@ -31,7 +31,7 @@ public partial class Home : ComponentBase, IDisposable
         await LoadDataAsync();
 
         // Configurar el temporizador para actualizar los datos cada 2 segundos
-        dataRefreshTimer = new Timer(2000); // 2000 milisegundos = 2 segundos
+        dataRefreshTimer = new Timer(6000); // 2000 milisegundos = 2 segundos
         dataRefreshTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadDataAsync);
         dataRefreshTimer.AutoReset = true;
         dataRefreshTimer.Start();

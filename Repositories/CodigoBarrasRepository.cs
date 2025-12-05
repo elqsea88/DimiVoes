@@ -121,12 +121,39 @@ namespace DimiVoestalpine.Repositories
             using var dbConn = new SqlConnection(_connectionString);
             await dbConn.OpenAsync();
 
-            var query = @"INSERT INTO Documentos 
-                 (codigo_barras_id, tipo_archivo, nombre_archivo, 
-                  ruta_archivo, descripcion, categoria_id) 
-                 VALUES (@CodigoBarrasId, @TipoArchivo, @NombreArchivo, 
-                         @RutaArchivo, @Descripcion, @CategoriaId);
-                 SELECT CAST(SCOPE_IDENTITY() as int);";
+            // Intentar insertar; si ya existe un registro con la misma combinación
+            // (codigo_barras_id + nombre_archivo + categoria_id), actualizar en su lugar
+            // tipo_archivo, nombre_archivo, ruta_archivo y descripcion.
+            var query = @"IF EXISTS (
+                    SELECT 1
+                    FROM Documentos
+                    WHERE codigo_barras_id = @CodigoBarrasId    
+                      AND categoria_id     = @CategoriaId)
+                BEGIN
+                    UPDATE Documentos
+                    SET nombre_archivo = @NombreArchivo,
+                        ruta_archivo  = @RutaArchivo,
+                        descripcion   = @Descripcion,
+                        fecha_subida  = GETDATE()
+                    WHERE codigo_barras_id = @CodigoBarrasId
+                      AND categoria_id     = @CategoriaId;
+
+                    SELECT id
+                    FROM Documentos
+                    WHERE codigo_barras_id = @CodigoBarrasId
+                      AND nombre_archivo   = @NombreArchivo
+                      AND categoria_id     = @CategoriaId;
+                END
+                ELSE
+                BEGIN
+                    INSERT INTO Documentos 
+                         (codigo_barras_id, tipo_archivo, nombre_archivo, 
+                          ruta_archivo, descripcion, categoria_id) 
+                    VALUES (@CodigoBarrasId, @TipoArchivo, @NombreArchivo, 
+                            @RutaArchivo, @Descripcion, @CategoriaId);
+
+                    SELECT CAST(SCOPE_IDENTITY() as int);
+                END";
 
             var tipoArchivo = Path.GetExtension(file.FileName).ToLower() switch
             {
@@ -652,18 +679,33 @@ namespace DimiVoestalpine.Repositories
         }
 
         // 1. Método para obtener el último registro completo de ultimos_registros - CORREGIDO
-        public async Task<(string Codigo, string Scandos, int Estado)> ObtenerUltimoRegistroCompleto()
+        public async Task<(string Codigo, string Scandos, int Estado)> ObtenerUltimoRegistroCompleto(int linea)
         {
             using var dbConn = new SqlConnection(_connectionString);
             await dbConn.OpenAsync();
-
-            var query = @"
-        SELECT TOP 1 
-            codigo AS Codigo, 
-            scandos AS Scandos, 
-            estado AS Estado
-        FROM ultimos_registros 
-        ORDER BY id DESC";
+            string query = string.Empty;
+            if (linea == 1)
+            {
+                query = @"
+                SELECT TOP 1 
+                    codigo AS Codigo, 
+                    scandos AS Scandos, 
+                    estado AS Estado
+                FROM ultimos_registros 
+                where codigo <> 0
+                ORDER BY id DESC";
+            }
+            else
+            {
+                query = @"
+                SELECT TOP 1 
+                    codigo2 AS Codigo, 
+                    scandos2 AS Scandos, 
+                    estado2 AS Estado
+                FROM ultimos_registros 
+                where codigo2 <> 0
+                ORDER BY id DESC";
+            }
 
             return await dbConn.QueryFirstOrDefaultAsync<(string, string, int)>(query);
         }
@@ -715,12 +757,16 @@ namespace DimiVoestalpine.Repositories
         }
 
         // En CodigoBarrasRepository - Método para verificar cambios específicos
-        public async Task<(bool HayCambios, string Codigo, string Scandos)> VerificarCambiosEnUltimoRegistro(string ultimoCodigo, string ultimoScandos)
+        public async Task<(bool HayCambios, string Codigo, string Scandos)> VerificarCambiosEnUltimoRegistro(string ultimoCodigo, string ultimoScandos, int linea)
         {
             using var dbConn = new SqlConnection(_connectionString);
             await dbConn.OpenAsync();
+            string query = string.Empty;
+            if (linea == 1)
+                query = @"SELECT TOP 1 codigo, scandos FROM ultimos_registros where codigo <> 0 ORDER BY id DESC";
+            else
+                query = @"SELECT TOP 1 codigo2, scandos2 FROM ultimos_registros where codigo2 <> 0 ORDER BY id DESC";
 
-            var query = @"SELECT TOP 1 codigo, scandos FROM ultimos_registros ORDER BY id DESC";
             var resultado = await dbConn.QueryFirstOrDefaultAsync<(string Codigo, string Scandos)>(query);
 
             bool hayCambios = resultado.Codigo != ultimoCodigo || resultado.Scandos != ultimoScandos;
@@ -729,14 +775,21 @@ namespace DimiVoestalpine.Repositories
         }
 
         // NUEVO MÉTODO: Eliminar el último registro de la tabla ultimos_registros
-        public async Task<bool> EliminarUltimoRegistro()
+        public async Task<bool> EliminarUltimoRegistro(int linea)
         {
             using var dbConn = new SqlConnection(_connectionString);
             await dbConn.OpenAsync();
-
-            var query = @"
-                DELETE FROM ultimos_registros 
-                WHERE id = (SELECT TOP 1 id FROM ultimos_registros ORDER BY id DESC)";
+            string query = string.Empty;
+            if (linea == 1)
+            {
+                query = @"update ultimos_registros set codigo = 0
+                          where codigo <> 0";
+            }
+            else
+            {
+                query = @"update ultimos_registros set codigo2 = 0
+                          where codigo2 <> 0";
+            }
 
             var affectedRows = await dbConn.ExecuteAsync(query);
             return affectedRows > 0;

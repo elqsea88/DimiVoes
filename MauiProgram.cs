@@ -60,7 +60,7 @@ namespace DimiVoestalpine
         private static string GetActiveConnectionString()
         {
             // string primary = "Data Source=192.168.1.69;Initial Catalog=dimi_voestalpine;User ID=sa;Password=1234678;Encrypt=False";
-            string primary = "Data Source=localhost\\SQLEXPRESS;Initial Catalog=dimi_voestalpine;Integrated Security=True;Encrypt=False";
+            string primary = "Data Source=localhost\\SQLEXPRESS;Initial Catalog=dimiresp;Integrated Security=True;Encrypt=False";
 
 
            // string primary = "Data Source=DESKTOP-9HHS9FF\\MSSQLSERVER2022;Initial Catalog=dimi_voestalpine;Integrated Security=True;Encrypt=False";
@@ -102,6 +102,7 @@ namespace DimiVoestalpine
             services.AddSingleton(new CatalogoIngRepository(connectionString));
             services.AddSingleton(new MatTubularesRepository(connectionString));
             services.AddSingleton(new AuthenticationService(connectionString));
+            services.AddSingleton(new ParametrosGeneralesRepository(connectionString));
 
             // CodigoBarrasRepository como Scoped
             services.AddScoped<CodigoBarrasRepository>(provider =>

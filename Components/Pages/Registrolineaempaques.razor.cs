@@ -57,6 +57,8 @@ namespace DimiVoestalpine.Components.Pages
         [Inject] public CodigoBarrasRepository CodigoBarrasRepo { get; set; }
         [Inject] public IJSRuntime JSRuntime { get; set; }
         [Inject] public NavigationManager NavigationManager { get; set; }
+        [Inject]
+        private ParametrosGeneralesRepository ParametrosRepo { get; set; } = default!;
 
         private bool vistaAgrupada = false;
         private string? codigoExpandido = null;
@@ -359,7 +361,7 @@ namespace DimiVoestalpine.Components.Pages
 
             try
             {
-                var uploadsFolder = @"C:\Musica\pdfs_doc";
+                var uploadsFolder = await ParametrosRepo.ObtenerPathFilesAsync();
                 Directory.CreateDirectory(uploadsFolder);
 
                 int archivosNuevos = 0;

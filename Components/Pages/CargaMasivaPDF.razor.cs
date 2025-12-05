@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using BlazorBootstrap;
 using DimiVoestalpine.Domain.Entities;
 using DimiVoestalpine.Repositories;
 using Microsoft.AspNetCore.Components;
@@ -21,11 +25,25 @@ namespace DimiVoestalpine.Components.Pages
         private string statusMessage = string.Empty;
         private bool hasErrors = false;
 
+        // Usado para forzar el reset visual del InputFile en el .razor
+        private string fileInputKey = Guid.NewGuid().ToString();
+
         private readonly List<FilaResultado> resultados = new();
         private List<CategoriaDocumento> categorias = new();
 
         private const long MaxExcelSize = 20 * 1024 * 1024; // 20 MB
-        private const string CarpetaDestino = @"C:\Musica\pdfs_doc"; // misma carpeta usada en Registrolineaempaques
+        [Inject]
+        private ParametrosGeneralesRepository ParametrosRepo { get; set; } = default!;
+
+        private string CarpetaDestino = string.Empty;
+        protected override async Task OnInitializedAsync()
+        {
+            CarpetaDestino = await ParametrosRepo.ObtenerPathFilesAsync();
+            // aquí ya puedes usar _pathFiles como ruta base
+        }
+
+        // BlazorBootstrap Grid
+        private Grid<FilaResultado>? resultadosGrid;
 
         private class FilaResultado
         {
@@ -39,12 +57,50 @@ namespace DimiVoestalpine.Components.Pages
             public bool EsError { get; set; }
         }
 
+        private string GetRowClass(FilaResultado row)
+        {
+            return row.EsError ? "table-danger" : "table-success";
+        }
+
         private Task OnExcelSelected(InputFileChangeEventArgs e)
         {
             excelFile = e.File;
             statusMessage = string.Empty;
+            hasErrors = false;
             resultados.Clear();
             return Task.CompletedTask;
+        }
+
+        private static string NormalizarTexto(string? input)
+        {
+            if (string.IsNullOrWhiteSpace(input))
+                return string.Empty;
+
+            var trimmed = input.Trim().ToUpperInvariant();
+            var formD = trimmed.Normalize(NormalizationForm.FormD);
+            var sb = new StringBuilder();
+
+            foreach (var ch in formD)
+            {
+                var uc = CharUnicodeInfo.GetUnicodeCategory(ch);
+                if (uc != UnicodeCategory.NonSpacingMark)
+                {
+                    sb.Append(ch == '\u00A0' ? ' ' : ch);
+                }
+            }
+
+            var sinAcentos = sb.ToString().Normalize(NormalizationForm.FormC);
+            // Reemplazar múltiples espacios por uno solo
+            return Regex.Replace(sinAcentos, "\\s+", " ");
+        }
+
+        private static string ExtraerNumeroLinea(string? textoLinea)
+        {
+            if (string.IsNullOrWhiteSpace(textoLinea))
+                return string.Empty;
+
+            var digits = new string(textoLinea.Where(char.IsDigit).ToArray());
+            return string.IsNullOrEmpty(digits) ? textoLinea.Trim() : digits;
         }
 
         private async Task ProcesarExcel()
@@ -61,6 +117,9 @@ namespace DimiVoestalpine.Components.Pages
             hasErrors = false;
             resultados.Clear();
 
+            // Para detectar duplicados dentro del archivo (mismo Codigo + NombreArchivo + Categoria + Linea)
+            var registrosProcesados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             try
             {
                 if (!Directory.Exists(CarpetaDestino))
@@ -70,6 +129,11 @@ namespace DimiVoestalpine.Components.Pages
 
                 categorias = await CodigoBarrasRepo.ObtenerCategorias();
 
+                // Diccionario por nombre normalizado de categoría para empatar encabezados de Excel
+                var categoriasPorNombreNormalizado = categorias
+                    .GroupBy(c => NormalizarTexto(c.Nombre))
+                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
                 // ExcelDataReader requiere un Stream que soporte Seek; BrowserFileStream no lo soporta.
                 // Copiamos el contenido del archivo a un MemoryStream antes de procesarlo.
                 await using var uploadStream = excelFile.OpenReadStream(MaxExcelSize);
@@ -77,120 +141,217 @@ namespace DimiVoestalpine.Components.Pages
                 await uploadStream.CopyToAsync(memoryStream);
                 memoryStream.Position = 0;
 
-                System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-                using var reader = ExcelDataReader.ExcelReaderFactory.CreateReader(memoryStream);
+                var extension = Path.GetExtension(excelFile.Name).ToLowerInvariant();
+                using ExcelDataReader.IExcelDataReader reader =
+                    extension == ".csv"
+                        ? ExcelDataReader.ExcelReaderFactory.CreateCsvReader(
+                            memoryStream,
+                            new ExcelDataReader.ExcelReaderConfiguration
+                            {
+                                FallbackEncoding = Encoding.UTF8
+                            })
+                        : ExcelDataReader.ExcelReaderFactory.CreateReader(memoryStream);
 
-                var fila = 0;
+                // === 1) Leer fila 1: encabezados de LINEA ===
+                if (!reader.Read())
+                {
+                    statusMessage = "El archivo está vacío o no tiene filas.";
+                    hasErrors = true;
+                    return;
+                }
+
+                var totalColumnas = reader.FieldCount;
+                var lineaPorColumna = new string[totalColumnas];
+                string? lineaActual = null;
+
+                for (int col = 0; col < totalColumnas; col++)
+                {
+                    var valor = reader.GetValue(col)?.ToString()?.Trim();
+                    if (!string.IsNullOrEmpty(valor))
+                    {
+                        lineaActual = valor;
+                    }
+                    lineaPorColumna[col] = lineaActual ?? string.Empty;
+                }
+
+                // === 2) Leer fila 2: encabezados de Articulo / Categorías ===
+                if (!reader.Read())
+                {
+                    statusMessage = "El archivo no tiene fila de encabezados de categorías.";
+                    hasErrors = true;
+                    return;
+                }
+
+                int? indiceArticulo = null;
+                var columnasCategoria = new List<(int Index, string CategoriaNombreExcel, CategoriaDocumento? Categoria, string Linea)>();
+
+                for (int col = 0; col < totalColumnas; col++)
+                {
+                    var header = reader.GetValue(col)?.ToString()?.Trim();
+                    if (string.IsNullOrEmpty(header))
+                        continue;
+
+                    var headerNorm = NormalizarTexto(header);
+
+                    if (headerNorm.StartsWith("ARTICULO"))
+                    {
+                        indiceArticulo = col;
+                        continue;
+                    }
+
+                    var textoLinea = lineaPorColumna[col];
+                    var linea = ExtraerNumeroLinea(textoLinea);
+
+                    categoriasPorNombreNormalizado.TryGetValue(headerNorm, out var categoria);
+
+                    columnasCategoria.Add((col, header, categoria, linea));
+                }
+
+                if (indiceArticulo is null)
+                {
+                    statusMessage = "No se encontró la columna 'Articulo' en el encabezado.";
+                    hasErrors = true;
+                    return;
+                }
+
+                if (!columnasCategoria.Any())
+                {
+                    statusMessage = "No se encontraron columnas de categorías en el encabezado.";
+                    hasErrors = true;
+                    return;
+                }
+
+                // === 3) Leer filas de datos (a partir de la fila 3 real) ===
+                var fila = 2; // ya leímos 2 filas de encabezado
+
                 do
                 {
                     while (reader.Read())
                     {
                         fila++;
-                        if (fila == 1)
+
+                        var codigo = reader.GetValue(indiceArticulo.Value)?.ToString()?.Trim();
+                        if (string.IsNullOrWhiteSpace(codigo))
                         {
-                            // Se asume encabezado en la primera fila
+                            // Fila vacía o sin código: la ignoramos
                             continue;
                         }
 
-                        var filePath = reader.GetValue(0)?.ToString()?.Trim();
-                        var codigo = reader.GetValue(1)?.ToString()?.Trim();
-                        var nombreArchivo = reader.GetValue(2)?.ToString()?.Trim();
-                        var descripcion = reader.GetValue(3)?.ToString()?.Trim();
-                        var categoriaNombre = reader.GetValue(4)?.ToString()?.Trim();
-                        var linea = reader.GetValue(5)?.ToString()?.Trim();
-
-                        var resultado = new FilaResultado
+                        foreach (var colInfo in columnasCategoria)
                         {
-                            Fila = fila,
-                            Codigo = codigo ?? string.Empty,
-                            NombreArchivo = nombreArchivo ?? string.Empty,
-                            Categoria = categoriaNombre ?? string.Empty,
-                            Linea = linea ?? string.Empty
-                        };
-
-                        try
-                        {
-                            if (string.IsNullOrWhiteSpace(filePath) ||
-                                string.IsNullOrWhiteSpace(codigo) ||
-                                string.IsNullOrWhiteSpace(categoriaNombre) ||
-                                string.IsNullOrWhiteSpace(linea))
+                            var nombreArchivo = reader.GetValue(colInfo.Index)?.ToString()?.Trim();
+                            if (string.IsNullOrWhiteSpace(nombreArchivo))
                             {
-                                resultado.EsError = true;
-                                resultado.Mensaje = "Campos obligatorios vacíos (FilePath, Código, Categoría, Línea).";
-                                resultados.Add(resultado);
                                 continue;
                             }
 
-                            if (!File.Exists(filePath))
+                            var resultado = new FilaResultado
                             {
-                                resultado.EsError = true;
-                                resultado.Mensaje = $"El archivo especificado no existe: {filePath}";
-                                resultados.Add(resultado);
-                                continue;
-                            }
-
-                            var categoria = categorias
-                                .FirstOrDefault(c => c.Nombre.Equals(categoriaNombre, StringComparison.OrdinalIgnoreCase));
-
-                            if (categoria is null)
-                            {
-                                resultado.EsError = true;
-                                resultado.Mensaje = $"No se encontró la categoría '{categoriaNombre}' en la tabla CategoriasDocumentos.";
-                                resultados.Add(resultado);
-                                continue;
-                            }
-
-                            var safeFileName = string.IsNullOrWhiteSpace(nombreArchivo)
-                                ? Path.GetFileName(filePath)
-                                : nombreArchivo;
-
-                            var destino = Path.Combine(CarpetaDestino, safeFileName);
-
-                            File.Copy(filePath, destino, overwrite: true);
-
-                            var fileInfo = new FileInfo(destino);
-
-                            var fileModel = new FileUploadModel
-                            {
-                                FileName = safeFileName,
-                                ContentType = "application/pdf",
-                                Size = fileInfo.Length,
-                                TempFilePath = destino,
-                                CategoriaId = categoria.Id,
-                                Descripcion = descripcion ?? string.Empty
+                                Fila = fila,
+                                Codigo = codigo,
+                                NombreArchivo = nombreArchivo,
+                                Categoria = colInfo.CategoriaNombreExcel,
+                                Linea = colInfo.Linea
                             };
 
-                            var files = new List<FileUploadModel> { fileModel };
-
-                            // Usa lógica existente: inserta nuevos y marca duplicados mediante EsExistente
-                            var insertados = await CodigoBarrasRepo.RegistrarCodigoBarras(codigo, linea, files);
-
-                            if (files[0].EsExistente)
+                            try
                             {
-                                await CodigoBarrasRepo.ActualizarDocumentoDuplicadoAsync(codigo, linea, fileModel);
-                                resultado.Accion = "Actualizado";
-                                resultado.Mensaje = "Documento existente actualizado (sin duplicidad).";
-                            }
-                            else if (insertados > 0)
-                            {
-                                resultado.Accion = "Insertado";
-                                resultado.Mensaje = "Documento registrado correctamente.";
-                            }
-                            else
-                            {
-                                resultado.Accion = "Sin cambio";
-                                resultado.Mensaje = "No se detectaron cambios para este registro.";
-                            }
+                                // Validar extensión PDF
+                                if (!nombreArchivo.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    resultado.EsError = true;
+                                    resultado.Mensaje = "El archivo debe tener extensión .pdf";
+                                    resultados.Add(resultado);
+                                    continue;
+                                }
 
-                            resultado.EsError = false;
-                            resultados.Add(resultado);
-                        }
-                        catch (Exception exFila)
-                        {
-                            resultado.EsError = true;
-                            resultado.Mensaje = $"Error procesando fila: {exFila.Message}";
-                            resultados.Add(resultado);
+                                // Validar categoría existente en BD
+                                if (colInfo.Categoria is null)
+                                {
+                                    resultado.EsError = true;
+                                    resultado.Mensaje = $"No se encontró la categoría '{colInfo.CategoriaNombreExcel}' en la base de datos (revise acentos y espacios).";
+                                    resultados.Add(resultado);
+                                    continue;
+                                }
+
+                                // Validar línea
+                                if (string.IsNullOrWhiteSpace(colInfo.Linea))
+                                {
+                                    resultado.EsError = true;
+                                    resultado.Mensaje = "No se pudo determinar la línea desde el encabezado.";
+                                    resultados.Add(resultado);
+                                    continue;
+                                }
+
+                                var safeFileName = Path.GetFileName(nombreArchivo);
+                                var destino = Path.Combine(CarpetaDestino, safeFileName);
+
+                                if (!File.Exists(destino))
+                                {
+                                    resultado.EsError = true;
+                                    resultado.Mensaje = $"El archivo PDF no existe en la carpeta de documentos: {destino}";
+                                    resultados.Add(resultado);
+                                    continue;
+                                }
+
+                                // 2) Validar duplicados dentro del mismo archivo
+                                var claveRegistro = $"{codigo}|{safeFileName}|{colInfo.Categoria.Id}|{colInfo.Linea}";
+                                if (registrosProcesados.Contains(claveRegistro))
+                                {
+                                    resultado.EsError = true;
+                                    resultado.Accion = "Duplicado";
+                                    resultado.Mensaje = "Registro duplicado en el archivo. Se omitió el procesamiento.";
+                                    resultados.Add(resultado);
+                                    continue;
+                                }
+
+                                registrosProcesados.Add(claveRegistro);
+
+                                var fileInfo = new FileInfo(destino);
+
+                                var fileModel = new FileUploadModel
+                                {
+                                    FileName = safeFileName,
+                                    ContentType = "pdf",
+                                    Size = fileInfo.Length,
+                                    TempFilePath = destino,
+                                    CategoriaId = colInfo.Categoria.Id,
+                                    Descripcion = string.Empty
+                                };
+
+                                var files = new List<FileUploadModel> { fileModel };
+
+                                // Usa lógica existente: inserta nuevos y marca duplicados mediante EsExistente
+                                var insertados = await CodigoBarrasRepo.RegistrarCodigoBarras(codigo, colInfo.Linea, files);
+
+                                if (files[0].EsExistente)
+                                {
+                                    await CodigoBarrasRepo.ActualizarDocumentoDuplicadoAsync(codigo, colInfo.Linea, fileModel);
+                                    resultado.Accion = "Actualizado";
+                                    resultado.Mensaje = "Documento existente actualizado (sin duplicidad).";
+                                }
+                                else if (insertados > 0)
+                                {
+                                    resultado.Accion = "Insertado";
+                                    resultado.Mensaje = "Documento registrado correctamente.";
+                                }
+                                else
+                                {
+                                    resultado.Accion = "Sin cambio";
+                                    resultado.Mensaje = "No se detectaron cambios para este registro.";
+                                }
+
+                                resultado.EsError = false;
+                                resultados.Add(resultado);
+                            }
+                            catch (Exception exFila)
+                            {
+                                resultado.EsError = true;
+                                resultado.Mensaje = $"Error procesando fila: {exFila.Message}";
+                                resultados.Add(resultado);
+                            }
                         }
                     }
                 } while (reader.NextResult());
@@ -210,6 +371,11 @@ namespace DimiVoestalpine.Components.Pages
             finally
             {
                 isProcessing = false;
+
+                // Limpiar el archivo seleccionado en el InputFile
+                excelFile = null;
+                fileInputKey = Guid.NewGuid().ToString();
+
                 await InvokeAsync(StateHasChanged);
             }
         }

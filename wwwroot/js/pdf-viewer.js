@@ -178,6 +178,13 @@ function setupNavigationListeners() {
 // Función para ir a la página anterior
 function onPrevPage() {
     console.log("Prev page clicked, current page:", pageNum);
+
+    // Si ya se está renderizando una página, ignorar el clic para evitar saltos
+    if (isRendering) {
+        console.log("Ignorando clic en Anterior porque todavía se está renderizando");
+        return;
+    }
+
     if (pageNum <= 1) return;
     pageNum--;
     queueRenderPage(pageNum);
@@ -186,6 +193,13 @@ function onPrevPage() {
 // Función para ir a la página siguiente
 function onNextPage() {
     console.log("Next page clicked, current page:", pageNum);
+
+    // Si ya se está renderizando una página, ignorar el clic para evitar saltos
+    if (isRendering) {
+        console.log("Ignorando clic en Siguiente porque todavía se está renderizando");
+        return;
+    }
+
     if (pageNum >= pdfDoc.numPages) return;
     pageNum++;
     queueRenderPage(pageNum);
@@ -260,13 +274,11 @@ function renderPage(num) {
     });
 }
 
-// Función para cerrar completamente el modal
-window.cerrarModalCompletamente = function () {
-    console.log("Cerrando modal completamente");
-
+// Función interna para limpiar el estado del visor PDF (canvas, imagen, variables)
+function limpiarEstadoPdfViewer() {
     // Limpiar recursos PDF
     if (pdfDoc) {
-        pdfDoc.destroy();
+        try { pdfDoc.destroy(); } catch (e) { console.warn('Error al destruir pdfDoc', e); }
         pdfDoc = null;
     }
 
@@ -284,13 +296,35 @@ window.cerrarModalCompletamente = function () {
     if (imgPreview) {
         imgPreview.src = '';
     }
+}
 
-    // Cerrar el modal de Bootstrap
+// Asegurar limpieza cuando el modal se cierra por cualquier medio (X, botón Cerrar, etc.)
+document.addEventListener('DOMContentLoaded', () => {
     const modalElement = document.getElementById('pdfPreviewModal');
-    if (modalElement) {
-        const modal = bootstrap.Modal.getInstance(modalElement);
-        if (modal) {
-            modal.hide();
-        }
+    if (!modalElement) return;
+
+    modalElement.addEventListener('hidden.bs.modal', () => {
+        console.log('pdfPreviewModal hidden, limpiando estado y backdrop');
+        limpiarEstadoPdfViewer();
+
+        // Forzar limpieza de posibles backdrops huérfanos
+        const backdrops = document.querySelectorAll('.modal-backdrop');
+        backdrops.forEach(b => b.parentNode && b.parentNode.removeChild(b));
+        document.body.classList.remove('modal-open');
+        document.body.style.removeProperty('padding-right');
+    });
+});
+
+// Función pública para cerrar completamente el modal desde C#
+window.cerrarModalCompletamente = function () {
+    console.log("Cerrando modal completamente (desde C#)");
+
+    const modalElement = document.getElementById('pdfPreviewModal');
+    if (modalElement && typeof bootstrap !== 'undefined') {
+        const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+        modal.hide();
+    } else {
+        // Si por alguna razón no está Bootstrap, al menos limpiamos el estado
+        limpiarEstadoPdfViewer();
     }
 };
