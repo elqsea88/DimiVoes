@@ -140,6 +140,8 @@ namespace DimiVoestalpine.Domain.Entities
                 await conn.OpenAsync();
                 try
                 {
+                    string hash = BCrypt.Net.BCrypt.HashPassword("Admin123");
+                    Console.WriteLine(hash);
                     // CONSULTA CORREGIDA - SIN SUBQUERY
                     string sql = @"SELECT p.nombre_permiso 
                            FROM permisos p 

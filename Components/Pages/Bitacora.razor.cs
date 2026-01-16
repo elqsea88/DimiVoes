@@ -19,11 +19,11 @@ namespace DimiVoestalpine.Components.Pages
        // private Dictionary<int?, bool> ExpandedGroups = new();
         private ILookup<int?, ViewRegistros> GroupedCollection { get; set; }
         private string searchQuery = "";
-        private DateTime? filterDate = null;
+        private DateTime? filterDate = DateTime.Today;
         private IEnumerable<IGrouping<int?, ViewRegistros>> FilteredCollection { get; set; } = new List<IGrouping<int?, ViewRegistros>>();
 
         // Timer para actualizar los datos cada cierto tiempo (en este caso cada 10 segundos)
-
+        private bool _isRefreshing;
 
         // Contador de actualizaciones
         private int updateCount = 0;
@@ -387,17 +387,29 @@ namespace DimiVoestalpine.Components.Pages
 
 
         // Método que será llamado por el temporizador para actualizar los datos
-        private async void OnDataRefresh(object sender, ElapsedEventArgs e)
+        private async void OnDataRefresh(object? sender, ElapsedEventArgs e)
         {
-            // Actualizar datos
-            var updatedData = await GetbitacoraAsync();
-            if (updatedData != null)
+            if (_isRefreshing) return;      // evita solapamientos
+            _isRefreshing = true;
+
+            try
             {
-                Collection = updatedData.ToList();
-                GroupedCollection = Collection.ToLookup(x => x.Orden);
-                ApplyFilters(); // Reaplicar los filtros después de la actualización
-                updateCount++; // Incrementar el contador de actualizaciones
-                InvokeAsync(StateHasChanged); // Indicar a Blazor que actualice la interfaz de usuario
+                await InvokeAsync(async () =>
+                {
+                    var updatedData = await GetbitacoraAsync();
+                    if (updatedData != null)
+                    {
+                        Collection = updatedData.ToList();
+                        GroupedCollection = Collection.ToLookup(x => x.Orden);
+                        ApplyFilters();
+                        updateCount++;
+                        StateHasChanged();
+                    }
+                });
+            }
+            finally
+            {
+                _isRefreshing = false;
             }
         }
 

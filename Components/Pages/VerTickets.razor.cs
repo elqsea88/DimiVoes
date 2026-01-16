@@ -163,6 +163,7 @@ namespace DimiVoestalpine.Components.Pages
                 Collection = ticketsFromDb
                     .GroupBy(t => new { t.OP, t.OpSap })
                     .Select(g => g.First())
+                    .OrderByDescending(t => t.Fecha_Registro)
                     .ToList();
 
                 // Detalles (todos los registros)

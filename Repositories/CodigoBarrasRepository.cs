@@ -174,6 +174,66 @@ namespace DimiVoestalpine.Repositories
             });
         }
 
+        public async Task<int> RegistrarDocumentoMasivo(int codigoBarrasId, FileUploadModel file)
+        {
+            using var dbConn = new SqlConnection(_connectionString);
+            await dbConn.OpenAsync();
+
+            // Intentar insertar; si ya existe un registro con la misma combinación
+            // (codigo_barras_id + nombre_archivo + categoria_id), actualizar en su lugar
+            // tipo_archivo, nombre_archivo, ruta_archivo y descripcion.
+            var query = @"IF EXISTS (
+                    SELECT 1
+                    FROM Documentos
+                    WHERE codigo_barras_id = @CodigoBarrasId
+                        AND nombre_archivo = @NombreArchivo
+                        AND categoria_id     = @CategoriaId)
+                BEGIN
+                    UPDATE Documentos
+                    SET nombre_archivo = @NombreArchivo,
+                        ruta_archivo  = @RutaArchivo,
+                        descripcion   = @Descripcion,
+                        fecha_subida  = GETDATE()
+                    WHERE codigo_barras_id = @CodigoBarrasId
+                      AND nombre_archivo = @NombreArchivo
+                      AND categoria_id     = @CategoriaId;
+
+                    SELECT id
+                    FROM Documentos
+                    WHERE codigo_barras_id = @CodigoBarrasId
+                      AND nombre_archivo   = @NombreArchivo
+                      AND categoria_id     = @CategoriaId;
+                END
+                ELSE
+                BEGIN
+                    INSERT INTO Documentos 
+                         (codigo_barras_id, tipo_archivo, nombre_archivo, 
+                          ruta_archivo, descripcion, categoria_id) 
+                    VALUES (@CodigoBarrasId, @TipoArchivo, @NombreArchivo, 
+                            @RutaArchivo, @Descripcion, @CategoriaId);
+
+                    SELECT CAST(SCOPE_IDENTITY() as int);
+                END";
+
+            var tipoArchivo = Path.GetExtension(file.FileName).ToLower() switch
+            {
+                ".pdf" => "pdf",
+                ".jpg" or ".jpeg" or ".png" or ".gif" => "imagen",
+                ".doc" or ".docx" => "doc",
+                _ => "otro"
+            };
+
+            return await dbConn.ExecuteScalarAsync<int>(query, new
+            {
+                CodigoBarrasId = codigoBarrasId,
+                TipoArchivo = tipoArchivo,
+                NombreArchivo = file.FileName,
+                RutaArchivo = file.TempFilePath,
+                Descripcion = file.Descripcion,
+                CategoriaId = file.CategoriaId
+            });
+        }
+
         public async Task<IEnumerable<DocumentoViewModel>> ObtenerDocumentosPorCodigo(string codigoBarras)
         {
             using var dbConn = new SqlConnection(_connectionString);
@@ -284,6 +344,19 @@ namespace DimiVoestalpine.Repositories
             return (await connection.QueryAsync<DocumentoRegistro>(query)).ToList();
         }
 
+        /// <summary>
+        /// Elimina todos los registros de Documentos asociados a un código de barras
+        /// específico (por su id en CodigosBarras), sin tocar los archivos físicos.
+        /// </summary>
+        public async Task EliminarDocumentosPorCodigoId(int codigoBarrasId)
+        {
+            using var connection = new SqlConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var sql = "DELETE FROM Documentos WHERE codigo_barras_id = @CodigoId";
+            await connection.ExecuteAsync(sql, new { CodigoId = codigoBarrasId });
+        }
+
         public async Task EliminarDocumentoPorCodigoYNombre(string codigo, string nombreArchivo)
         {
             using var dbConn = new SqlConnection(_connectionString);
@@ -298,6 +371,27 @@ namespace DimiVoestalpine.Repositories
           AND d.nombre_archivo = @NombreArchivo";
 
             await dbConn.ExecuteAsync(sql, new { Codigo = codigo, NombreArchivo = nombreArchivo });
+        }
+
+        /// <summary>
+        /// Elimina todos los documentos asociados a una combinación específica de
+        /// código de barras + línea de producción (sin eliminar el código en sí).
+        /// </summary>
+        public async Task EliminarDocumentosPorCodigoYLinea(string codigo, string linea)
+        {
+            using var connection = new SqlConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var codigoId = await connection.ExecuteScalarAsync<int?>(
+                "SELECT id FROM CodigosBarras WHERE codigo_barras = @Codigo AND linea_produccion = @Linea",
+                new { Codigo = codigo, Linea = linea });
+
+            if (!codigoId.HasValue)
+                return;
+
+            await connection.ExecuteAsync(
+                "DELETE FROM Documentos WHERE codigo_barras_id = @CodigoId",
+                new { CodigoId = codigoId.Value });
         }
 
         public async Task<bool> EliminarCodigoDeBarrasYDocumentos(string codigo)
@@ -900,7 +994,7 @@ namespace DimiVoestalpine.Repositories
                     var codigoBarrasId = await ObtenerOCrearCodigoBarrasIdAsync(conn, codigo, linea, file.Descripcion);
 
                     // 3) Insertar el documento
-                    await RegistrarDocumento(codigoBarrasId, file);
+                    await RegistrarDocumentoMasivo(codigoBarrasId, file);
                     registrosInsertados++;
                 }
             }

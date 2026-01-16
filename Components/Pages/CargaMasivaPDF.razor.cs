@@ -119,6 +119,8 @@ namespace DimiVoestalpine.Components.Pages
 
             // Para detectar duplicados dentro del archivo (mismo Codigo + NombreArchivo + Categoria + Linea)
             var registrosProcesados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // Para aplicar borrado una sola vez por combinación Codigo + Linea
+            var gruposCodigoLineaProcesados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             try
             {
@@ -308,6 +310,14 @@ namespace DimiVoestalpine.Components.Pages
                                 }
 
                                 registrosProcesados.Add(claveRegistro);
+
+                                // 3) Borrado por grupo: solo la primera vez por (Codigo + Linea)
+                                var claveGrupo = $"{codigo}|{colInfo.Linea}";
+                                if (!gruposCodigoLineaProcesados.Contains(claveGrupo))
+                                {
+                                    await CodigoBarrasRepo.EliminarDocumentosPorCodigoYLinea(codigo, colInfo.Linea);
+                                    gruposCodigoLineaProcesados.Add(claveGrupo);
+                                }
 
                                 var fileInfo = new FileInfo(destino);
 

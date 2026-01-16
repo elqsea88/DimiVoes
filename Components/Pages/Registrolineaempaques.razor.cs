@@ -267,39 +267,43 @@ namespace DimiVoestalpine.Components.Pages
             }
         }
 
-        private async Task AsignarArchivosExistentes(int codigoId)
-        {
-            if (!newRegistration.ArchivosExistentesSeleccionados.Any()) return;
+        //private async Task AsignarArchivosExistentes(int codigoId)
+        //{
+        //    if (!newRegistration.ArchivosExistentesSeleccionados.Any()) return;
 
-            try
-            {
-                foreach (var archivoExistente in newRegistration.ArchivosExistentesSeleccionados)
-                {
-                    var ruta = GetRutaArchivoFromDoc(archivoExistente);
-                    long size = 0;
-                    if (!string.IsNullOrWhiteSpace(ruta) && File.Exists(ruta))
-                    {
-                        try { size = new FileInfo(ruta).Length; } catch { size = 0; }
-                    }
+        //    try
+        //    {
+        //        // Eliminar una sola vez todos los documentos asociados a este código
+        //        // antes de volver a insertarlos desde la lista de seleccionados.
+        //        await CodigoBarrasRepo.EliminarDocumentosPorCodigoId(codigoId);
 
-                    var fileModel = new FileUploadModel
-                    {
-                        FileName = archivoExistente.NombreArchivo,
-                        ContentType = MimeTypes.GetMimeType(archivoExistente.NombreArchivo),
-                        Size = size,
-                        TempFilePath = ruta,
-                        CategoriaId = archivoExistente.CategoriaId,
-                        Descripcion = archivoExistente.Descripcion
-                    };
+        //        foreach (var archivoExistente in newRegistration.ArchivosExistentesSeleccionados)
+        //        {
+        //            var ruta = GetRutaArchivoFromDoc(archivoExistente);
+        //            long size = 0;
+        //            if (!string.IsNullOrWhiteSpace(ruta) && File.Exists(ruta))
+        //            {
+        //                try { size = new FileInfo(ruta).Length; } catch { size = 0; }
+        //            }
 
-                    await CodigoBarrasRepo.RegistrarDocumento(codigoId, fileModel);
-                }
-            }
-            catch (Exception ex)
-            {
-                throw new Exception($"Error al asignar archivos existentes: {ex.Message}");
-            }
-        }
+        //            var fileModel = new FileUploadModel
+        //            {
+        //                FileName = archivoExistente.NombreArchivo,
+        //                ContentType = MimeTypes.GetMimeType(archivoExistente.NombreArchivo),
+        //                Size = size,
+        //                TempFilePath = ruta,
+        //                CategoriaId = archivoExistente.CategoriaId,
+        //                Descripcion = archivoExistente.Descripcion
+        //            };
+
+        //            await CodigoBarrasRepo.RegistrarDocumento(codigoId, fileModel);
+        //        }
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        throw new Exception($"Error al asignar archivos existentes: {ex.Message}");
+        //    }
+        //}
 
         private async Task StartRegistration()
         {

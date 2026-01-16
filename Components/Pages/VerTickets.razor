@@ -74,7 +74,7 @@
     }
 </div>
 <div class="row">
-    <div class="container mt-5">
+    <div>
         <div class="row align-items-center">
             <!-- Campo de búsqueda (solo visible en la vista general) -->
             @if (!ShowIndividualTickets)
@@ -110,7 +110,7 @@
     </div>
 </div>
 <div class="row">
-    <div class="container mt-5">
+    <div>
         <div class="row align-items-center">
             <div class="col-4 text-left">
                 <div class="input-group mb-3">
@@ -144,12 +144,12 @@
     <div class="row">
         <div class="container mt-1">
             <div class="row align-items-center">
-                <div class="col-4 text-left">
+            @*     <div class="col-4 text-left">
                     <DateInput TValue="DateOnly" @bind-Value="@date" Placeholder="Enter Date" />
                 </div>
                 <div class="col-4 text-left">
                     <input type="button" class="btn btn-primary" @onclick="async () => await Search()" value="Buscar fecha" />
-                </div>
+                </div> *@
                 @if (!HideGrid)
                 {
                     <div class="col-4 text-left">
