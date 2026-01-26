@@ -461,6 +461,8 @@
 
     // Timer para actualizar los datos cada 2 segundos
     private Timer dataRefreshTimer;
+    private bool _isLoadingData;
+
 
     protected override async Task OnInitializedAsync()
     {
@@ -468,14 +470,19 @@
         await LoadDataAsync();
 
         // Configurar el temporizador para actualizar los datos cada 2 segundos
-        dataRefreshTimer = new Timer(2000); // 2000 milisegundos = 2 segundos
-        dataRefreshTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadDataAsync);
-        dataRefreshTimer.AutoReset = true;
-        dataRefreshTimer.Start();
+        // dataRefreshTimer = new Timer(2000); // 2000 milisegundos = 2 segundos
+        // dataRefreshTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadDataAsync);
+        // dataRefreshTimer.AutoReset = true;
+        // dataRefreshTimer.Start();
     }
 
     private async Task LoadDataAsync()
     {
+        if (_isLoadingData) return;   // evita solapamientos
+
+        _isLoadingData = true;
+        try
+        {
         var data = await BitacoraRepository.GetbitacoraAsync();
 
         if (data == null || !data.Any())
@@ -526,7 +533,11 @@
         }
 
         await InvokeAsync(StateHasChanged);
-
+        }
+        finally
+        {
+            _isLoadingData = false;
+        }
     }
 
     private async Task CheckDatabaseConnectionAsync()

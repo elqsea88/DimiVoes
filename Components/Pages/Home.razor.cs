@@ -24,76 +24,88 @@ public partial class Home : ComponentBase, IDisposable
     private bool showAllTickets = false;
 
     private Timer dataRefreshTimer;
+    private bool _isLoadingData;
 
-    protected override async Task OnInitializedAsync()
-    {
-        await CheckDatabaseConnectionAsync();
-        await LoadDataAsync();
+    //protected override async Task OnInitializedAsync()
+    //{
+    //    await CheckDatabaseConnectionAsync();
+    //    await LoadDataAsync();
 
-        //Configurar el temporizador para actualizar los datos cada 2 segundos
-        dataRefreshTimer = new Timer(2000); // 2000 milisegundos = 2 segundos
-        dataRefreshTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadDataAsync);
-        dataRefreshTimer.AutoReset = true;
-        dataRefreshTimer.Start();
-    }
+    //    //Configurar el temporizador para actualizar los datos cada 2 segundos
+    //    //dataRefreshTimer = new Timer(2000); // 2000 milisegundos = 2 segundos
+    //    //dataRefreshTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadDataAsync);
+    //    //dataRefreshTimer.AutoReset = true;
+    //    //dataRefreshTimer.Start();
+    //}
 
-    private async Task LoadDataAsync()
-    {
-        var data = await HomeRepository.GetBitacorasAsync();
+    //private async Task LoadDataAsync()
+    //{
+    //    if (_isLoadingData) return;   // evita solapamientos
 
-        if (data == null || !data.Any())
-        {
-            Console.WriteLine("No se encontraron datos.");
-            TotalRegistros = 0;
-            TotalActivos = 0;
-            ProgresoActivos = 0;
-            GroupedOrders = Enumerable.Empty<IGrouping<int?, ViewRegistros>>();
-            CompletedTickets.Clear();
-            TicketsHoy.Clear();
-        }
-        else
-        {
-            Console.WriteLine($"Datos cargados: {data.Count()} registros.");
-            TotalRegistros = data.Count();
-            TotalActivos = data.Count(d => d.Estatus == 1);
-            ProgresoActivos = TotalRegistros > 0 ? (int)Math.Ceiling((TotalActivos * 100.0) / TotalRegistros) : 0;
+    //    _isLoadingData = true;
+    //    try
+    //    {
 
-            // Agrupar los datos por Orden
-            GroupedOrders = data.GroupBy(d => d.Orden);
-            Console.WriteLine($"Órdenes agrupadas: {GroupedOrders.Count()} grupos.");
+    //        var data = await HomeRepository.GetBitacorasAsync();
 
-            // Filtrar tickets terminados hoy
-            var hoy = DateTime.Today;
-            TicketsHoy = data.Where(d => d.Estatus == 1 && d.FechaHora?.Date == hoy).ToList();
-            Console.WriteLine($"Tickets terminados hoy: {TicketsHoy.Count} tickets.");
+    //        if (data == null || !data.Any())
+    //        {
+    //            Console.WriteLine("No se encontraron datos.");
+    //            TotalRegistros = 0;
+    //            TotalActivos = 0;
+    //            ProgresoActivos = 0;
+    //            GroupedOrders = Enumerable.Empty<IGrouping<int?, ViewRegistros>>();
+    //            CompletedTickets.Clear();
+    //            TicketsHoy.Clear();
+    //        }
+    //        else
+    //        {
+    //            Console.WriteLine($"Datos cargados: {data.Count()} registros.");
+    //            TotalRegistros = data.Count();
+    //            TotalActivos = data.Count(d => d.Estatus == 1);
+    //            ProgresoActivos = TotalRegistros > 0 ? (int)Math.Ceiling((TotalActivos * 100.0) / TotalRegistros) : 0;
 
-            // Actualizar la lista de todos los tickets terminados
-            var newCompletedTickets = data.Where(d => d.Estatus == 1).ToList();
-            if (!newCompletedTickets.SequenceEqual(CompletedTickets))
-            {
-                CompletedTickets = newCompletedTickets;
-            }
-        }
+    //            // Agrupar los datos por Orden
+    //            GroupedOrders = data.GroupBy(d => d.Orden);
+    //            Console.WriteLine($"Órdenes agrupadas: {GroupedOrders.Count()} grupos.");
 
-        // Indicar a Blazor que actualice la interfaz de usuario
-        await InvokeAsync(StateHasChanged);
-    }
+    //            // Filtrar tickets terminados hoy
+    //            var hoy = DateTime.Today;
+    //            TicketsHoy = data.Where(d => d.Estatus == 1 && d.FechaHora?.Date == hoy).ToList();
+    //            Console.WriteLine($"Tickets terminados hoy: {TicketsHoy.Count} tickets.");
 
-    private async Task CheckDatabaseConnectionAsync()
-    {
-        var isConnected = await HomeRepository.CheckDatabaseConnectionAsync();
-        if (isConnected)
-        {
-            ConnectionStatus = "Conectado";
-            ConnectionAlertClass = "alert-success";
-        }
-        else
-        {
-            ConnectionStatus = "Desconectado";
-            ConnectionAlertClass = "alert-danger";
-        }
-        await InvokeAsync(StateHasChanged);
-    }
+    //            // Actualizar la lista de todos los tickets terminados
+    //            var newCompletedTickets = data.Where(d => d.Estatus == 1).ToList();
+    //            if (!newCompletedTickets.SequenceEqual(CompletedTickets))
+    //            {
+    //                CompletedTickets = newCompletedTickets;
+    //            }
+    //        }
+
+    //        // Indicar a Blazor que actualice la interfaz de usuario
+    //        await InvokeAsync(StateHasChanged);
+    //    }
+    //    finally
+    //    {
+    //        _isLoadingData = false;
+    //    }
+    //}
+
+    //private async Task CheckDatabaseConnectionAsync()
+    //{
+    //    var isConnected = await HomeRepository.CheckDatabaseConnectionAsync();
+    //    if (isConnected)
+    //    {
+    //        ConnectionStatus = "Conectado";
+    //        ConnectionAlertClass = "alert-success";
+    //    }
+    //    else
+    //    {
+    //        ConnectionStatus = "Desconectado";
+    //        ConnectionAlertClass = "alert-danger";
+    //    }
+    //    await InvokeAsync(StateHasChanged);
+    //}
 
     public void Dispose()
     {

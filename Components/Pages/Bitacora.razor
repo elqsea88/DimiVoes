@@ -50,7 +50,7 @@
         </thead>
         <tbody>
 
-            @foreach (var grupo in FilteredCollection.OrderBy(g => int.Parse(g.First().NoTicket)))
+            @foreach (var grupo in PagedCollection.OrderBy(g => int.Parse(g.First().NoTicket)))
             {
                 // Obtener todos los registros de la orden (sin filtrar por estado)
                 var todosLosRegistrosDeLaOrden = Collection.Where(r => r.Orden == grupo.Key).ToList();
@@ -150,6 +150,31 @@
         </tbody>
     </table>
 </div>
+
+@if (totalPages > 1)
+{
+    <nav aria-label="Bitácora paginación" class="d-flex justify-content-center mt-2">
+        <ul class="pagination pagination-sm mb-0">
+            <li class="page-item @(currentPage == 1 ? "disabled" : null)">
+                <button class="page-link" @onclick="() => ChangePage(currentPage - 1)">Anterior</button>
+            </li>
+
+            @for (var pageIndex = 1; pageIndex <= totalPages; pageIndex++)
+            {
+                var pageNumber = pageIndex; // capturar valor por iteración
+                <li class="page-item @(pageNumber == currentPage ? "active" : null)">
+                    <button class="page-link" @onclick="() => ChangePage(pageNumber)">
+                        @pageNumber
+                    </button>
+                </li>
+            }
+
+            <li class="page-item @(currentPage == totalPages ? "disabled" : null)">
+                <button class="page-link" @onclick="() => ChangePage(currentPage + 1)">Siguiente</button>
+            </li>
+        </ul>
+    </nav>
+}
 
 @code {
     private Dictionary<int?, bool> ExpandedGroups = new();
@@ -374,11 +399,12 @@
             var fecha = registro.FechaHora?.ToString("dd/MM/yyyy") ?? "";
             var hora = registro.FechaHora?.ToString("HH:mm:ss") ?? "";
 
+            // Formato: Fecha, Hora, Orden, Material, Componente, Peso
             contenidoTxt.AppendLine(
                 fecha + ", " + // Fecha (dd/MM/yyyy)
                 hora + ", " + // Hora (HH:mm:ss)
                 (registro.Orden?.ToString() ?? "") + ", " + // Orden (int?)
-                (registro.Material ?? "") + ", " + ", " + // Tipo Material (string?)
+                (registro.Material ?? "") + ", " + // Material (string?)
                 (registro.Componente ?? "") + ", " + // Componente (string?)
                 (registro.PesoReal?.ToString("F2") + " Kgs") // Peso Neto (decimal?)
             );

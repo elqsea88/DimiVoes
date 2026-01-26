@@ -60,6 +60,21 @@ namespace DimiVoestalpine.Repositories
             }
         }
 
+        public async Task<DateTime> GetMaxDateOrdenesAsync()
+        {
+            try
+            {
+                using (var dbConn = new SqlConnection(ConnectionString))
+                {
+                    return await dbConn.ExecuteScalarAsync<DateTime>("select max(Fecha_Registro) from Orden_Produccion");
+                }
+            }
+            catch (Exception)
+            {
+                throw;
+            }
+        }
+
         public async Task<bool> SaveOrdenesAsync(IEnumerable<OrdenProduccion> collection)
         {
             using (var conn = new SqlConnection(ConnectionString))

@@ -2,6 +2,7 @@
 using BlazorBootstrap;
 using DimiVoestalpine.Components.Layout;
 using DimiVoestalpine.Domain.Entities;
+using DimiVoestalpine.Repositories;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
@@ -159,12 +160,52 @@ namespace DimiVoestalpine.Components.Pages
                     return;
                 }
 
-                // Tickets principales (agrupados por OP y OpSap)
+                // Formato exacto del string que viene de BD
+                var formato = "MM/dd/yyyy HH:mm:ss";
+                var cultura = CultureInfo.InvariantCulture;
+
+                // fechaMax es DateTime? que viene de GetMaxDateOrdenesAsync
+                var fechaMax = await ordenRepository.GetMaxDateOrdenesAsync();
+
                 Collection = ticketsFromDb
+                    .Where(t =>
+                    {
+                        if (!DateTime.TryParseExact(
+                                t.Fecha_Registro,
+                                formato,
+                                cultura,
+                                DateTimeStyles.None,
+                                out var fecha))
+                        {
+                            return false;
+                        }
+
+                        // Si quieres igualdad exacta (fecha + hora):
+                        // return fecha == fechaMax;
+
+                        // Si solo te importa la fecha (día):
+                        return fecha.Date == fechaMax.Date;
+                    })
                     .GroupBy(t => new { t.OP, t.OpSap })
                     .Select(g => g.First())
-                    .OrderByDescending(t => t.Fecha_Registro)
+                    .OrderByDescending(t =>
+                    {
+                        DateTime.TryParseExact(
+                            t.Fecha_Registro,
+                            formato,
+                            cultura,
+                            DateTimeStyles.None,
+                            out var fecha);
+                        return fecha;
+                    })
                     .ToList();
+
+                //Collection = ticketsFromDb
+                //    .Where(t => t.Fecha_Registro == fechaMax)
+                //    .GroupBy(t => new { t.OP, t.OpSap })
+                //    .Select(g => g.First())
+                //    .OrderByDescending(t => t.Fecha_Registro)
+                //    .ToList();
 
                 // Detalles (todos los registros)
                 CollectionDetails = ticketsFromDb

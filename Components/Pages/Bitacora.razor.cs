@@ -21,6 +21,10 @@ namespace DimiVoestalpine.Components.Pages
         private string searchQuery = "";
         private DateTime? filterDate = DateTime.Today;
         private IEnumerable<IGrouping<int?, ViewRegistros>> FilteredCollection { get; set; } = new List<IGrouping<int?, ViewRegistros>>();
+        private IEnumerable<IGrouping<int?, ViewRegistros>> PagedCollection { get; set; } = new List<IGrouping<int?, ViewRegistros>>();
+        private int currentPage = 1;
+        private int pageSize = 25; // órdenes por página
+        private int totalPages = 1;
 
         // Timer para actualizar los datos cada cierto tiempo (en este caso cada 10 segundos)
         private bool _isRefreshing;
@@ -36,11 +40,11 @@ namespace DimiVoestalpine.Components.Pages
             ApplyFilters(); // Inicializa la tabla con todos los datos
 
             // Configurar el temporizador
-            dataRefreshTimer = new Timer(2000); // 10000 milisegundos = 10 segundos
-            dataRefreshTimer.Elapsed += OnDataRefresh;
-            dataRefreshTimer.AutoReset = true; // Que se ejecute cada vez
+            //dataRefreshTimer = new Timer(2000); // 10000 milisegundos = 10 segundos
+            //dataRefreshTimer.Elapsed += OnDataRefresh;
+            //dataRefreshTimer.AutoReset = true; // Que se ejecute cada vez
 
-            dataRefreshTimer.Start();
+            //dataRefreshTimer.Start();
             // Configurar el temporizador para generar el archivo TXT al final de cada turno
             StartTurnoTimer();
         }
@@ -487,11 +491,50 @@ namespace DimiVoestalpine.Components.Pages
             }
 
             // Agrupar por orden
-            FilteredCollection = filteredData
+            var grouped = filteredData
                 .GroupBy(r => r.Orden)
                 .OrderBy(g => g.Key)
                 .ToList();
+
+            FilteredCollection = grouped;
+            currentPage = 1; // Reiniciar a la primera página cuando cambian los filtros
+            UpdatePagedCollection();
         }
+
+        private void UpdatePagedCollection()
+        {
+            var filteredList = FilteredCollection?.ToList() ?? new List<IGrouping<int?, ViewRegistros>>();
+
+            if (!filteredList.Any())
+            {
+                totalPages = 1;
+                currentPage = 1;
+                PagedCollection = filteredList;
+                return;
+            }
+
+            totalPages = (int)Math.Ceiling(filteredList.Count / (double)pageSize);
+
+            if (currentPage < 1)
+                currentPage = 1;
+            else if (currentPage > totalPages)
+                currentPage = totalPages;
+
+            PagedCollection = filteredList
+                .Skip((currentPage - 1) * pageSize)
+                .Take(pageSize)
+                .ToList();
+        }
+
+        private void ChangePage(int page)
+        {
+            if (page == currentPage || page < 1 || page > totalPages)
+                return;
+
+            currentPage = page;
+            UpdatePagedCollection();
+        }
+
         public class Grouping<TKey, TElement> : IGrouping<TKey, TElement>
         {
             private readonly List<TElement> _items;
